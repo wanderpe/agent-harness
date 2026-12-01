@@ -10,6 +10,7 @@
   "scripts": {
     "check": "node --check bin/cli.js",
     "test": "node --test tests/*.test.mjs",
+    "bench": "node benchmarks/run-harness-bench.mjs",
     "pack:check": "npm pack --dry-run"
   },
   "keywords": [

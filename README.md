@@ -215,6 +215,16 @@ your-project/
 
 ---
 
+## 📊 Benchmarks
+
+Reproducible overhead, Smart-Zone token budget, and adversarial guardrail results live in [**`benchmarks/README.md`**](./benchmarks/README.md) (run locally with `npm run bench`, 0 API keys required):
+
+- **Smart-Zone Budget:** `~1,035` tokens/turn (`base-only`) up to `~1,900` tokens/turn (`nextjs`), with **0 LLM tokens** added by Layer 5 Trip Wires or Layer 6 `trace.jsonl`.
+- **Adversarial Guardrails:** **5/5 (100%)** failure modes deterministically blocked (`.env` edit, runaway diff blast radius, silent post-QA edits, branch `HEAD` drift, and upgrade memory preservation) vs. **0/5** raw baseline.
+- **LLM Blind-Convention Eval Pack:** Reproducible A/B prompt + deterministic Outside-Judge grader in [`benchmarks/llm-eval/`](./benchmarks/llm-eval/).
+
+---
+
 ## 🤝 Publishing to GitHub / NPM
 
 To publish this package to NPM:
