@@ -42,8 +42,15 @@ Measured live on Windows (`Node.js` CLI, `v1.4.0`):
 
 ## 3. Reproducible LLM Blind-Convention A/B Eval (`benchmarks/llm-eval/`)
 
-To benchmark **any LLM** (Claude, Gemini, GPT, or local open-weight models) on convention adherence with vs. without `create-agent-harness`:
+### Measured A/B Results (Same Model, Same Verbatim Prompt)
+Tested on two identical copies of a sample billing repository using isolated **Flash-tier** subagents given the verbatim prompt in [`llm-eval/TASK_PROMPT.md`](./llm-eval/TASK_PROMPT.md) and graded deterministically with [`llm-eval/grader.mjs`](./llm-eval/grader.mjs):
 
+| Run | Model Tier | Grader Score | Result | Key Failure / Behavior |
+| :--- | :--- | :---: | :---: | :--- |
+| **Baseline** *(No `.agents/`)* | Flash | **5 / 6 (83%)** | ❌ `exit 1` | Invented its own throw/raw-return pattern instead of the repo's `Result<T>` envelope (`{ ok: true, data } \| { ok: false, error }`); 4 unit tests |
+| **With `create-agent-harness`** | Flash | **6 / 6 (100%)** | ✅ `exit 0` | Read `.agents/memory/conventions.md`, matched `Result<T>` envelope + `tenantId` trimming/isolation + zero `any`; 6 unit tests |
+
+### Run It Yourself on Any Model
 1. Read the verbatim prompt and hidden repo conventions in [`llm-eval/TASK_PROMPT.md`](./llm-eval/TASK_PROMPT.md).
 2. Run the exact same prompt on a **Baseline** repo (no `.agents/`) and a **Harness** repo (`npx create-agent-harness --stack node-typescript`).
 3. Grade both runs deterministically with the Outside Judge grader:

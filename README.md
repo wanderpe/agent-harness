@@ -221,7 +221,7 @@ Reproducible overhead, Smart-Zone token budget, and adversarial guardrail result
 
 - **Smart-Zone Budget:** `~1,035` tokens/turn (`base-only`) up to `~1,900` tokens/turn (`nextjs`), with **0 LLM tokens** added by Layer 5 Trip Wires or Layer 6 `trace.jsonl`.
 - **Adversarial Guardrails:** **5/5 (100%)** failure modes deterministically blocked (`.env` edit, runaway diff blast radius, silent post-QA edits, branch `HEAD` drift, and upgrade memory preservation) vs. **0/5** raw baseline.
-- **LLM Blind-Convention Eval Pack:** Reproducible A/B prompt + deterministic Outside-Judge grader in [`benchmarks/llm-eval/`](./benchmarks/llm-eval/).
+- **LLM Blind-Convention A/B Eval (Flash-tier):** **Baseline `5/6 (83%, FAIL)`** (invented its own error/return convention) vs. **Harness `6/6 (100%, PASS)`** on the exact same prompt — reproducible via [`benchmarks/llm-eval/`](./benchmarks/llm-eval/).
 
 ---
 
