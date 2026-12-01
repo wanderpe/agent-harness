@@ -33,26 +33,31 @@ const STACKS = {
     name: 'Next.js (App Router, React, Tailwind, shadcn/ui)',
     category: 'frontend',
     path: path.join(TEMPLATES_ROOT, 'frontend', 'nextjs'),
+    verify: ['npx tsc --noEmit', 'npm run lint'],
   },
   'laravel': {
     name: 'Laravel 12 / PHP 8.3 (Multi-tenancy, Passport, Best-practices)',
     category: 'backend',
     path: path.join(TEMPLATES_ROOT, 'backend', 'laravel'),
+    verify: ['php artisan test'],
   },
   'node-typescript': {
     name: 'Node.js & TypeScript (Clean Architecture, Express/Nest/Fastify, Zod)',
     category: 'backend',
     path: path.join(TEMPLATES_ROOT, 'backend', 'node-typescript'),
+    verify: ['npx tsc --noEmit', 'npm test'],
   },
   'python-fastapi': {
     name: 'Python FastAPI (Pydantic v2, SQLAlchemy 2.0, pytest)',
     category: 'backend',
     path: path.join(TEMPLATES_ROOT, 'backend', 'python-fastapi'),
+    verify: ['ruff check .', 'pytest'],
   },
   'base-only': {
     name: 'Base Universal Harness (Language-agnostic multi-agent pipeline)',
     category: 'core',
     path: null,
+    verify: [],
   }
 };
 
@@ -309,6 +314,7 @@ async function handleInit(args) {
     version: PKG_VERSION,
     stack: chosenStack,
     adapters: installedAdapters,
+    verify: STACKS[chosenStack].verify || [],
     installedAt: new Date().toISOString(),
     roles: [
       'architect',
@@ -325,6 +331,7 @@ async function handleInit(args) {
   console.log(`Summary of deployed assets:`);
   console.log(`  ${c.cyan}.agents/agents/${c.reset}              - 6 core role definitions`);
   console.log(`  ${c.cyan}.agents/memory/${c.reset}              - Tiered memory & system conventions`);
+  console.log(`  ${c.cyan}.agents/examples/${c.reset}            - Canonical Golden Examples (Day-0 / model-independent baseline)`);
   console.log(`  ${c.cyan}.agents/workflows/${c.reset}           - Multi-agent and hotfix pipelines`);
   console.log(`  ${c.cyan}.agents/rules/${c.reset}               - Engineering & QA test standards`);
   console.log(`  ${c.cyan}.agents/skills/${c.reset}              - Lean built-in Caveman (5) + Engineering (8) + stack skills`);
@@ -584,7 +591,7 @@ function handleUpdate(args) {
   const managedFiles = ['context-policy.template.md', 'master-agent.md'];
 
   // User-owned directories/files (ONLY add missing files, NEVER overwrite user edits)
-  const preservedDirs = ['memory', 'rules'];
+  const preservedDirs = ['memory', 'rules', 'examples'];
   const preservedFiles = ['memory.template.md', 'MEMORY_ARCHIVE.template.md'];
 
   if (!dryRun) {
@@ -619,6 +626,12 @@ function handleUpdate(args) {
       if (fs.existsSync(baseSrc)) {
         copyRecursiveSync(baseSrc, path.join(targetAgentsDir, dir), replacements, { overwrite: false });
       }
+      if (stackAgentsSrc) {
+        const stackSrc = path.join(stackAgentsSrc, dir);
+        if (fs.existsSync(stackSrc)) {
+          copyRecursiveSync(stackSrc, path.join(targetAgentsDir, dir), replacements, { overwrite: false });
+        }
+      }
     });
 
     preservedFiles.forEach(file => {
@@ -636,11 +649,12 @@ function handleUpdate(args) {
       tryLinkSkills(targetDir, path.join(targetDir, '.cursor', 'skills'));
     }
 
-    // Update config.json
+    // Update config.json (preserve user custom verify commands if set)
     const updatedConfig = {
       ...existingConfig,
       version: PKG_VERSION,
       stack,
+      verify: Array.isArray(existingConfig.verify) ? existingConfig.verify : (STACKS[stack].verify || []),
       updatedAt: new Date().toISOString(),
     };
     fs.writeFileSync(configPath, JSON.stringify(updatedConfig, null, 2), 'utf8');
@@ -648,7 +662,50 @@ function handleUpdate(args) {
 
   console.log(`\n${c.bold}${c.green}✔ ${dryRun ? 'Dry run complete' : 'Harness updated to v' + PKG_VERSION}!${c.reset}`);
   console.log(`  ${c.cyan}Refreshed:${c.reset} agents/, skills/, scripts/, templates/, workflows/, context-policy.md, master-agent.md`);
-  console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agent-work/, IDE adapters (existing edits untouched)\n`);
+  console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters\n`);
+}
+
+function handleVerify() {
+  const targetDir = process.cwd();
+  const configPath = path.join(targetDir, '.agents', 'config.json');
+
+  console.log(`\n${c.bold}${c.cyan}========================================${c.reset}`);
+  console.log(`${c.bold}${c.green}    AGENT HARNESS VERIFIER v${PKG_VERSION}       ${c.reset}`);
+  console.log(`${c.bold}${c.cyan}========================================${c.reset}\n`);
+
+  if (!fs.existsSync(configPath)) {
+    console.log(`${c.red}✖ No .agents/config.json found.${c.reset} Run ${c.cyan}npx create-agent-harness${c.reset} first.\n`);
+    process.exit(1);
+  }
+
+  let config = {};
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  } catch (e) {
+    console.log(`${c.red}✖ Invalid JSON in .agents/config.json${c.reset}\n`);
+    process.exit(1);
+  }
+
+  const commands = Array.isArray(config.verify) ? config.verify.filter(Boolean) : [];
+  if (commands.length === 0) {
+    console.log(`${c.yellow}⚠ No verify commands configured in .agents/config.json.${c.reset}`);
+    console.log(`  Add a ${c.cyan}"verify": ["npm run lint", "npm test"]${c.reset} array to enable the one-command Outside Judge.\n`);
+    return;
+  }
+
+  console.log(`${c.blue}→ Running ${commands.length} deterministic Outside Judge check(s)...${c.reset}\n`);
+  for (let i = 0; i < commands.length; i++) {
+    const cmd = commands[i];
+    console.log(`${c.bold}[${i + 1}/${commands.length}]${c.reset} ${c.cyan}${cmd}${c.reset}`);
+    const res = spawnSync(cmd, { cwd: targetDir, stdio: 'inherit', shell: true });
+    if (res.status !== 0) {
+      console.log(`\n${c.red}${c.bold}✖ VERIFY FAILED${c.reset} at step ${i + 1}: ${c.cyan}${cmd}${c.reset} (exit code ${res.status ?? 1})\n`);
+      process.exit(res.status || 1);
+    }
+    console.log(`${c.green}✔ Passed${c.reset}\n`);
+  }
+
+  console.log(`${c.bold}${c.green}✔ ALL ${commands.length} VERIFICATION CHECKS PASSED (Outside Judge: PASS)${c.reset}\n`);
 }
 
 function handleListSkills() {
@@ -711,6 +768,7 @@ ${c.bold}COMMANDS:${c.reset}
                         • claude,cursor,copilot (comma-separated subset)
                         • none (AGENTS.md + .agents/ only)
   ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links & QA prereqs
+  ${c.green}verify${c.reset}                Run deterministic Outside Judge checks from .agents/config.json
   ${c.green}update${c.reset}                Safely refresh agents/skills/scripts without touching memory/rules
   ${c.green}update --dry-run${c.reset}      Preview update without modifying files
   ${c.green}list-skills${c.reset}           List all curated autonomous engineering skills
@@ -738,6 +796,9 @@ async function main() {
       break;
     case 'doctor':
       handleDoctor();
+      break;
+    case 'verify':
+      handleVerify();
       break;
     case 'update':
       handleUpdate(args);

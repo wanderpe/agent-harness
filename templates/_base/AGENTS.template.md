@@ -40,3 +40,7 @@ When executing features or fixes, strictly adhere to `.agents/workflows/multiple
 - **Run Tests**: `{{TEST_COMMAND}}`
 - **Run Linter / Typecheck**: `{{LINT_COMMAND}}`
 - **Build**: `{{BUILD_COMMAND}}`
+
+## Golden Examples & Greenfield Day-0 Rule
+- **Imitate Before Inventing:** Before writing a new endpoint, service, or UI module, check `.agents/examples/` and match its exact structure, validation, and error handling. On a fresh (greenfield) repo with no existing code yet, `.agents/examples/` is your canonical baseline.
+- **One-Command Verifier:** Run `npx create-agent-harness verify` after edits to execute the deterministic Outside Judge checks configured in `.agents/config.json`.

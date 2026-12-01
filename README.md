@@ -132,18 +132,24 @@ npx create-agent-harness --stack node-typescript
 npx create-agent-harness --stack python-fastapi
 ```
 
-### Lifecycle Commands (`doctor` & `update`)
-Keep your harness healthy and up to date across every repo:
+### Lifecycle Commands (`doctor`, `verify` & `update`)
+Keep your harness healthy, model-independent, and up to date across every repo:
 ```bash
 # Audit .agents/ health, Smart-Zone token budget, IDE skill links & Live QA prerequisites
 npx create-agent-harness doctor
 
-# Safely upgrade core agents, skills, scripts & workflows WITHOUT touching your memory/ or rules/
+# Run deterministic Outside Judge checks from .agents/config.json (lint, typecheck, tests)
+npx create-agent-harness verify
+
+# Safely upgrade core agents, skills, scripts & workflows WITHOUT touching memory/, rules/, or examples/
 npx create-agent-harness update
 
 # Preview an update without modifying files
 npx create-agent-harness update --dry-run
 ```
+
+### Golden Examples & Greenfield (Day-0) Support
+Every stack ships with canonical `.agents/examples/` files so **even fast/smaller models** and **brand-new greenfield repos** have concrete patterns to imitate verbatim from Commit #1 — never overwritten on `update` so you can swap in your own team's real golden files anytime.
 
 ### Recommended Live QA Prerequisites (MCP & CLI)
 To unlock the closed-loop live QA & hotfix workflows (`live-test-and-hotfix.md` and `api-test-and-hotfix.md`), ensure the matching tool + MCP server is available:
