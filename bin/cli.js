@@ -223,7 +223,26 @@ async function handleInit(args) {
     }
   }
 
-  console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${STACKS[chosenStack].name}${c.reset}`);
+  // Choose Golden Standard mode: existing codebase references vs. greenfield starter examples
+  let standardsMode = null;
+  const modeFlagIndex = args.indexOf('--mode');
+  if (modeFlagIndex !== -1 && args[modeFlagIndex + 1]) {
+    const rawMode = args[modeFlagIndex + 1].toLowerCase();
+    if (['existing', 'legacy'].includes(rawMode)) standardsMode = 'existing';
+    else if (['greenfield', 'fresh'].includes(rawMode)) standardsMode = 'greenfield';
+  }
+
+  if (!standardsMode && process.stdin.isTTY && stackFlagIndex === -1) {
+    console.log(`\nDoes this codebase already have existing coding standards/conventions?`);
+    console.log(`  ${c.bold}[1]${c.reset} ${c.cyan}Yes${c.reset} (Existing codebase — reference your real files as the golden standard)`);
+    console.log(`  ${c.bold}[2]${c.reset} ${c.cyan}No${c.reset}  (Fresh / greenfield — install starter golden examples for ${chosenStack})\n`);
+    const modeAns = await promptQuestion(`Choose [1-2] (default: 1): `);
+    standardsMode = modeAns === '2' ? 'greenfield' : 'existing';
+  } else if (!standardsMode) {
+    standardsMode = 'greenfield';
+  }
+
+  console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${STACKS[chosenStack].name}${c.reset} ${c.gray}(mode: ${standardsMode})${c.reset}`);
 
   const replacements = {
     '{{PROJECT_NAME}}': projectName,
@@ -259,6 +278,25 @@ async function handleInit(args) {
       console.log(`${c.gray}  • Overlaying ${chosenStack} skills, scripts, and workflows...${c.reset}`);
       copyRecursiveSync(stackAgentsSource, targetAgentsDir, replacements);
     }
+  }
+
+  // 3b. Configure Golden Examples according to standardsMode (existing vs. greenfield)
+  const targetExamplesDir = path.join(targetAgentsDir, 'examples');
+  if (standardsMode === 'existing') {
+    if (fs.existsSync(targetExamplesDir)) {
+      fs.readdirSync(targetExamplesDir).forEach(f => {
+        if (f.startsWith('golden-')) {
+          fs.unlinkSync(path.join(targetExamplesDir, f));
+        }
+      });
+    } else {
+      fs.mkdirSync(targetExamplesDir, { recursive: true });
+    }
+    copyRecursiveSync(
+      path.join(TEMPLATES_ROOT, '_base', 'adapters', 'examples-legacy.template.md'),
+      path.join(targetExamplesDir, 'README.md'),
+      replacements
+    );
   }
 
   // 4. Deploy Cross-Agent Thin Adapters (Claude Code, Cursor, VS Code Copilot)
@@ -313,6 +351,7 @@ async function handleInit(args) {
   const config = {
     version: PKG_VERSION,
     stack: chosenStack,
+    standardsMode,
     adapters: installedAdapters,
     verify: STACKS[chosenStack].verify || [],
     installedAt: new Date().toISOString(),
@@ -346,6 +385,14 @@ async function handleInit(args) {
     console.log(`  ${c.cyan}.github/copilot-instructions.md${c.reset} - VS Code / GitHub Copilot adapter`);
   }
   console.log(`\n${c.bold}${c.green}✔ Ready across Antigravity, Claude Code, Codex, Cursor, and VS Code Copilot with zero duplication!${c.reset}`);
+  console.log(`\n${c.bold}${c.cyan}👀 Next Step (Review Your Standards):${c.reset}`);
+  if (standardsMode === 'existing') {
+    console.log(`  Please review ${c.cyan}.agents/examples/README.md${c.reset} (add direct pointers to your real canonical files)`);
+    console.log(`  and ${c.cyan}.agents/memory/conventions.md${c.reset}, and adjust any standards as needed.`);
+  } else {
+    console.log(`  Please review the starter examples in ${c.cyan}.agents/examples/${c.reset} and ${c.cyan}.agents/memory/conventions.md${c.reset},`);
+    console.log(`  and adjust any standards to match your team's preferences.`);
+  }
 
   // 6. Prerequisite Check for Live QA Loops (Playwright / Postman / Newman)
   const warnings = [];
@@ -763,6 +810,9 @@ ${c.bold}COMMANDS:${c.reset}
                         • node-typescript
                         • python-fastapi
                         • base-only
+  ${c.green}init --mode <type>${c.reset}    Golden standard mode:
+                        • existing  (reference your real codebase files — no starter examples)
+                        • greenfield (include starter golden examples for chosen stack)
   ${c.green}init --adapters <list>${c.reset} Cross-agent adapters (default: all):
                         • all (Claude Code + Cursor + VS Code Copilot + native AGENTS.md)
                         • claude,cursor,copilot (comma-separated subset)

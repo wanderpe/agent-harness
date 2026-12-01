@@ -1,7 +1,8 @@
-# Golden Examples (Canonical Patterns — Show, Don't Just Tell)
+# Golden Examples — Starter Baseline (Greenfield)
 
-> **Why this folder exists:** Smaller, faster, and unfamiliar AI models imitate concrete 30-line examples far more reliably than abstract prose rules.
+> **Precedence Rule:** These starter files provide a canonical Day-0 baseline for a fresh repository. Once your project establishes real production modules, replace these starter files or update this README with direct pointers to your real canonical files — **existing codebase patterns always take precedence**.
 >
-> - **Greenfield (Day-0) repos:** Treat these files as your canonical Day-0 baseline until real production modules exist.
-> - **Existing repos:** Replace or add 1 short, real golden file per layer (e.g., 1 endpoint, 1 service, 1 UI component, 1 test) that represents your team's exact preferred style.
-> - **Rule for AI Agents:** Before creating a new module, read the matching file in `.agents/examples/` and match its structure, error handling, validation, and typing verbatim.
+> **Action Required (Dev Review):** Please review the starter example(s) in this folder and `.agents/memory/conventions.md`, and adjust them to match your team's preferred style before running agents.
+
+## Rule for AI Agents
+Before creating a new module, read the matching file in `.agents/examples/` and match its structure, validation, error handling, and typing verbatim.
