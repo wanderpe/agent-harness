@@ -1,0 +1,7 @@
+# Default repository owner
+* @wanderpe
+
+# Core CLI & CI security boundaries
+/bin/ @wanderpe
+/.github/ @wanderpe
+/package.json @wanderpe

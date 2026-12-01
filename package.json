@@ -7,6 +7,11 @@
     "create-agent-harness": "bin/cli.js",
     "agent-harness": "bin/cli.js"
   },
+  "scripts": {
+    "check": "node --check bin/cli.js",
+    "test": "node --test tests/*.test.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
   "keywords": [
     "agent",
     "ai-agent",

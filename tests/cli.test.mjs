@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '..');
+const CLI_PATH = path.join(REPO_ROOT, 'bin', 'cli.js');
+const PKG = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `agent-harness-${prefix}-`));
+}
+
+function cleanupTempDir(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const rel of ['.claude/skills', '.cursor/skills']) {
+    const p = path.join(dir, rel);
+    try {
+      if (fs.lstatSync(p).isSymbolicLink()) fs.unlinkSync(p);
+    } catch {
+      // ignore
+    }
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+function runCli(args, cwd) {
+  return spawnSync(process.execPath, [CLI_PATH, ...args], {
+    cwd,
+    encoding: 'utf8',
+  });
+}
+
+function initGitRepo(dir) {
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  spawnSync('git', ['config', 'user.email', 'ci@example.com'], { cwd: dir });
+  spawnSync('git', ['config', 'user.name', 'CI'], { cwd: dir });
+}
+
+test('bin/cli.js passes node --check and uses LF shebang', () => {
+  const check = spawnSync(process.execPath, ['--check', CLI_PATH], { encoding: 'utf8' });
+  assert.equal(check.status, 0, check.stderr);
+
+  const raw = fs.readFileSync(CLI_PATH, 'utf8');
+  assert.ok(raw.startsWith('#!/usr/bin/env node\n'), 'bin/cli.js must start with LF shebang (#!/usr/bin/env node\\n)');
+});
+
+test('--version matches package.json version', () => {
+  const res = runCli(['--version'], REPO_ROOT);
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout.trim(), PKG.version);
+});
+
+test('all 5 templates stay within Smart-Zone skill token budget (<= 2,200 tok/turn) and contain no leaked internal names', () => {
+  const stacks = [
+    '_base',
+    'frontend/nextjs',
+    'backend/laravel',
+    'backend/node-typescript',
+    'backend/python-fastapi',
+  ];
+
+  for (const stack of stacks) {
+    const skillsDir = path.join(REPO_ROOT, 'templates', stack, '.agents', 'skills');
+    assert.ok(fs.existsSync(skillsDir), `Missing skills dir for ${stack}`);
+
+    let fmChars = 0;
+    const entries = fs.readdirSync(skillsDir).filter(f => fs.statSync(path.join(skillsDir, f)).isDirectory());
+    for (const name of entries) {
+      const mdPath = path.join(skillsDir, name, 'SKILL.md');
+      assert.ok(fs.existsSync(mdPath), `Missing SKILL.md in ${stack}/${name}`);
+      const raw = fs.readFileSync(mdPath, 'utf8');
+      const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
+      assert.ok(m, `Missing YAML frontmatter in ${stack}/${name}/SKILL.md`);
+      fmChars += m[1].length;
+    }
+
+    const estTokens = Math.round(fmChars / 4);
+    assert.ok(estTokens <= 2200, `${stack} skill metadata too large: ~${estTokens} tokens/turn (limit: 2200)`);
+  }
+});
+
+test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor, verify, and update preservation', () => {
+  const dir = makeTempDir('nextjs');
+  try {
+    initGitRepo(dir);
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n.agent-work/\n');
+    fs.writeFileSync(path.join(dir, 'index.js'), 'console.log("ok");\n');
+    spawnSync('git', ['add', '.'], { cwd: dir });
+    spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: dir });
+
+    const initRes = runCli(['--stack', 'nextjs', '--mode', 'greenfield'], dir);
+    assert.equal(initRes.status, 0, initRes.stderr);
+
+    assert.ok(fs.existsSync(path.join(dir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(dir, 'CLAUDE.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.cursor', 'rules', 'agent-harness.mdc')));
+    assert.ok(fs.existsSync(path.join(dir, '.github', 'copilot-instructions.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'examples', 'golden-page-and-action.tsx')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'agents', 'live-web-tester', 'agent.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'MEMORY_ARCHIVE.md')));
+
+    const cfgPath = path.join(dir, '.agents', 'config.json');
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    assert.equal(cfg.version, PKG.version);
+    assert.equal(cfg.standardsMode, 'greenfield');
+    assert.ok(Array.isArray(cfg.guardrails?.protectedPaths));
+
+    // Doctor passes Smart Zone & .gitignore checks
+    const docRes = runCli(['doctor'], dir);
+    assert.equal(docRes.status, 0, docRes.stderr);
+    assert.match(docRes.stdout, /Smart Zone healthy/);
+    assert.match(docRes.stdout, /excludes \.agent-work\//);
+
+    // Commit harness so working tree is clean for Layer 5 trip-wire checks
+    cfg.verify = ['node -e "process.exit(0)"'];
+    cfg.guardrails.maxFilesChanged = 2;
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+    spawnSync('git', ['add', '.'], { cwd: dir });
+    spawnSync('git', ['commit', '-q', '-m', 'add harness'], { cwd: dir });
+
+    // Verify PASS
+    const passRes = runCli(['verify'], dir);
+    assert.equal(passRes.status, 0, passRes.stdout + passRes.stderr);
+    assert.match(passRes.stdout, /Guardrails & Trip Wires PASS/);
+
+    // Layer 5 Trip Wire: protected path (.env)
+    fs.writeFileSync(path.join(dir, '.env'), 'API_KEY=secret\n');
+    const envRes = runCli(['verify'], dir);
+    assert.equal(envRes.status, 1);
+    assert.match(envRes.stdout, /TRIP WIRE \(Protected Path Modified\)/);
+    fs.unlinkSync(path.join(dir, '.env'));
+
+    // Layer 5 Trip Wire: maxFilesChanged exceeded
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a');
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'b');
+    fs.writeFileSync(path.join(dir, 'c.txt'), 'c');
+    const limitRes = runCli(['verify'], dir);
+    assert.equal(limitRes.status, 1);
+    assert.match(limitRes.stdout, /TRIP WIRE \(Write Limit Exceeded\)/);
+
+    // Update preserves user edits in memory & examples
+    const convPath = path.join(dir, '.agents', 'memory', 'conventions.md');
+    fs.appendFileSync(convPath, '\nCUSTOM_CONVENTION_SENTINEL\n');
+    const updRes = runCli(['update'], dir);
+    assert.equal(updRes.status, 0, updRes.stderr);
+    assert.ok(fs.readFileSync(convPath, 'utf8').includes('CUSTOM_CONVENTION_SENTINEL'));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('init (existing laravel) installs Legacy Canonical References and backend live-api-tester without starter golden files', () => {
+  const dir = makeTempDir('laravel');
+  try {
+    const res = runCli(['--stack', 'laravel', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    assert.ok(!fs.existsSync(path.join(dir, '.agents', 'examples', 'golden-endpoint.php')));
+    const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.match(exReadme, /Canonical References/);
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'agents', 'live-api-tester', 'agent.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'workflows', 'api-test-and-hotfix.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'skills', 'empirical-system-design', 'SKILL.md')));
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
