@@ -1,6 +1,12 @@
 # Agent Harness 🚀
 
-A modular, production-grade agentic harness system and scaffolding tool for multi-agent software engineering.
+[![npm version](https://img.shields.io/npm/v/create-agent-harness.svg)](https://www.npmjs.com/package/create-agent-harness)
+[![CI](https://github.com/wanderpe/agent-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/wanderpe/agent-harness/actions/workflows/ci.yml)
+[![Security](https://github.com/wanderpe/agent-harness/actions/workflows/security.yml/badge.svg)](https://github.com/wanderpe/agent-harness/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./package.json)
+
+A modular, zero-dependency, **6-layer production agentic harness** and scaffolding CLI for multi-agent software engineering (`npx create-agent-harness`).
 
 ## Why This Harness Exists & What It Solves
 
@@ -26,6 +32,17 @@ A static wiki alone is passive — models still drift, rush, or hallucinate. The
 ---
 
 ## 🏛 Architecture
+
+### The 6-Layer Production Harness (`Agent = Model + Harness`)
+
+| Layer | Purpose | Implemented In `create-agent-harness` |
+| :--- | :--- | :--- |
+| **1. Guides** *(Feedforward)* | Rules, constraints, examples & failure ratchet | `AGENTS.md`, `.agents/rules/`, `.agents/examples/` (Existing vs. Greenfield), YAGNI/KISS, `.agents/memory/lessons/` |
+| **2. Agentic Loop** | Plan → Execute → Verify → Fix → Escalate | 6-agent pipeline, 3-cycle circuit breaker, Complexity-Gated Routing (`SMALL` / `MEDIUM` / `LARGE`) |
+| **3. Sensors** *(Feedback)* | Deterministic Outside Judges (no self-grading) | `npx create-agent-harness verify`, `validate-artifact.ts`, `code-reviewer`, `live-web-tester`, `live-api-tester`, Review/QA commit SHA drift guards |
+| **4. Memory** | Stateful task & persistent project brain | `.agent-work/<TASK_ID>/STATE.json`, tiered `.agents/memory/` (`conventions`, `domains`, `lessons`, `catalogs`) + `MEMORY_ARCHIVE.md` |
+| **5. Permissions** | Write limits, protected paths & approval gates | Human Gates 0/1/2, read-only personas, `.agents/config.json` `guardrails` (`protectedPaths`, `maxFilesChanged`, `maxDiffLines`) |
+| **6. Observability** | Auditable run traces & trip wires | Append-only `.agent-work/<TASK_ID>/trace.jsonl` + fail-fast Trip Wires in `verify` (zero extra LLM prompt tokens) |
 
 ### 1. The 6-Agent Sequential Pipeline
 Every non-trivial engineering task progresses through sequential stages with human verification gates:
@@ -138,8 +155,9 @@ Keep your harness healthy, model-independent, and up to date across every repo:
 # Audit .agents/ health, Smart-Zone token budget, IDE skill links & Live QA prerequisites
 npx create-agent-harness doctor
 
-# Run deterministic Outside Judge checks from .agents/config.json (lint, typecheck, tests)
+# Run deterministic Outside Judge checks + Layer 5 Trip Wires (protectedPaths, maxFilesChanged, maxDiffLines)
 npx create-agent-harness verify
+npx create-agent-harness verify --allow-large-diff
 
 # Safely upgrade core agents, skills, scripts & workflows WITHOUT touching memory/, rules/, or examples/
 npx create-agent-harness update
