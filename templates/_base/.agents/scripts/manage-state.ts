@@ -14,7 +14,7 @@
 
 import { execSync } from "child_process";
 import { createHash } from "crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 import {
@@ -218,6 +218,24 @@ function writeState(taskId: string, state: StateJson): void {
   state.updated_at = new Date().toISOString();
   const statePath = getStatePath(taskId);
   writeFileSync(statePath, JSON.stringify(state, null, 2), "utf-8");
+
+  // Layer 6 Observability: append-only JSONL trace log (.agent-work/<TASK_ID>/trace.jsonl)
+  try {
+    const snap = captureGitSnapshot();
+    const traceEntry = {
+      ts: state.updated_at,
+      task_id: taskId,
+      node: state.current_node,
+      status: state.status,
+      review_cycles: state.review_cycles,
+      qa_cycles: state.qa_cycles,
+      commit_sha: snap.commit_sha ? snap.commit_sha.slice(0, 7) : null,
+      tree_hash: snap.tree_hash,
+    };
+    appendFileSync(join(getTaskDir(taskId), "trace.jsonl"), JSON.stringify(traceEntry) + "\n", "utf-8");
+  } catch {
+    // Non-blocking trace write
+  }
 }
 
 function assertHandoffArtifact(taskId: string, from: string, to: string, requireAcknowledged = true): string[] {

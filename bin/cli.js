@@ -354,6 +354,11 @@ async function handleInit(args) {
     standardsMode,
     adapters: installedAdapters,
     verify: STACKS[chosenStack].verify || [],
+    guardrails: {
+      protectedPaths: ['.env', '*.pem', '*.key'],
+      maxFilesChanged: 25,
+      maxDiffLines: 1000,
+    },
     installedAt: new Date().toISOString(),
     roles: [
       'architect',
@@ -696,12 +701,17 @@ function handleUpdate(args) {
       tryLinkSkills(targetDir, path.join(targetDir, '.cursor', 'skills'));
     }
 
-    // Update config.json (preserve user custom verify commands if set)
+    // Update config.json (preserve user custom verify & guardrails if set)
     const updatedConfig = {
       ...existingConfig,
       version: PKG_VERSION,
       stack,
       verify: Array.isArray(existingConfig.verify) ? existingConfig.verify : (STACKS[stack].verify || []),
+      guardrails: existingConfig.guardrails || {
+        protectedPaths: ['.env', '*.pem', '*.key'],
+        maxFilesChanged: 25,
+        maxDiffLines: 1000,
+      },
       updatedAt: new Date().toISOString(),
     };
     fs.writeFileSync(configPath, JSON.stringify(updatedConfig, null, 2), 'utf8');
@@ -712,9 +722,16 @@ function handleUpdate(args) {
   console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters\n`);
 }
 
-function handleVerify() {
+function matchesPattern(filePath, pattern) {
+  const norm = filePath.replace(/\\/g, '/');
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`(^|/)${escaped}$`).test(norm) || new RegExp(`^${escaped}$`).test(norm);
+}
+
+function handleVerify(args = []) {
   const targetDir = process.cwd();
   const configPath = path.join(targetDir, '.agents', 'config.json');
+  const allowLargeDiff = args.includes('--allow-large-diff');
 
   console.log(`\n${c.bold}${c.cyan}========================================${c.reset}`);
   console.log(`${c.bold}${c.green}    AGENT HARNESS VERIFIER v${PKG_VERSION}       ${c.reset}`);
@@ -731,6 +748,48 @@ function handleVerify() {
   } catch (e) {
     console.log(`${c.red}✖ Invalid JSON in .agents/config.json${c.reset}\n`);
     process.exit(1);
+  }
+
+  // Layer 5: Permissions & Trip Wires (Protected Paths + Diff Blast-Radius Budget)
+  const guardrails = config.guardrails || {};
+  const gitCheck = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: targetDir, encoding: 'utf8' });
+  if (gitCheck.status === 0) {
+    const statusRes = spawnSync('git', ['status', '--porcelain', '--', '.', ':(exclude).agent-work'], { cwd: targetDir, encoding: 'utf8' });
+    const changedFiles = (statusRes.stdout || '')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map(line => line.slice(3).trim().replace(/^"(.*)"$/, '$1'));
+
+    const protectedPaths = Array.isArray(guardrails.protectedPaths) ? guardrails.protectedPaths : [];
+    const violated = changedFiles.filter(f => protectedPaths.some(p => matchesPattern(f, p)));
+    if (violated.length > 0) {
+      console.log(`${c.red}${c.bold}✖ TRIP WIRE (Protected Path Modified):${c.reset} ${violated.join(', ')}`);
+      console.log(`  Revert protected file edits or update guardrails.protectedPaths in .agents/config.json.\n`);
+      process.exit(1);
+    }
+
+    const maxFiles = typeof guardrails.maxFilesChanged === 'number' ? guardrails.maxFilesChanged : null;
+    if (!allowLargeDiff && maxFiles !== null && changedFiles.length > maxFiles) {
+      console.log(`${c.red}${c.bold}✖ TRIP WIRE (Write Limit Exceeded):${c.reset} ${changedFiles.length} files changed (max: ${maxFiles}).`);
+      console.log(`  Split into smaller slices or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
+      process.exit(1);
+    }
+
+    const maxLines = typeof guardrails.maxDiffLines === 'number' ? guardrails.maxDiffLines : null;
+    if (!allowLargeDiff && maxLines !== null) {
+      const numstat = spawnSync('git', ['diff', 'HEAD', '--numstat', '--', '.', ':(exclude).agent-work'], { cwd: targetDir, encoding: 'utf8' });
+      let totalLines = 0;
+      (numstat.stdout || '').split(/\r?\n/).filter(Boolean).forEach(line => {
+        const [add, del] = line.split('\t');
+        totalLines += (parseInt(add, 10) || 0) + (parseInt(del, 10) || 0);
+      });
+      if (totalLines > maxLines) {
+        console.log(`${c.red}${c.bold}✖ TRIP WIRE (Diff Budget Exceeded):${c.reset} ${totalLines} lines changed (max: ${maxLines}).`);
+        console.log(`  Keep diffs surgical or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
+        process.exit(1);
+      }
+    }
+    console.log(`${c.green}✔ Guardrails & Trip Wires PASS${c.reset} (${changedFiles.length} file(s) changed, 0 protected paths touched)\n`);
   }
 
   const commands = Array.isArray(config.verify) ? config.verify.filter(Boolean) : [];
@@ -848,7 +907,7 @@ async function main() {
       handleDoctor();
       break;
     case 'verify':
-      handleVerify();
+      handleVerify(args);
       break;
     case 'update':
       handleUpdate(args);
