@@ -24,5 +24,5 @@ npm run pack:check # Verify npm tarball contents & zero publish warnings
 ## Pull Request Requirements
 - Fill out `.github/PULL_REQUEST_TEMPLATE.md` completely (problem, solution, affected stacks, testing evidence, and Merge Danger).
 - All bug fixes and new CLI behaviors must include regression coverage in `tests/cli.test.mjs`.
-- All CI checks (`ci.yml`, `security.yml`, `dependency-review.yml`) must pass before merge.
+- All local checks (`npm run check`, `npm test`, `npm run pack:check`) must pass before merge.
 - Third-party skills added to the repository must have compatible permissive licenses (MIT/Apache-2.0) and be credited in `THIRD_PARTY_NOTICES.md`.

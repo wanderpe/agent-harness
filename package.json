@@ -1,7 +1,7 @@
 {
   "name": "create-agent-harness",
   "version": "1.4.0",
-  "description": "Production-grade agentic engineering harness and scaffolding CLI for multi-agent workflows",
+  "description": "The engineering operating system for AI coding agents: shared standards, persistent memory, task state, and verification gates.",
   "main": "bin/cli.js",
   "bin": {
     "create-agent-harness": "bin/cli.js",
@@ -14,14 +14,18 @@
     "pack:check": "npm pack --dry-run"
   },
   "keywords": [
-    "agent",
-    "ai-agent",
-    "harness",
-    "workflow",
-    "scaffolding",
-    "cli",
-    "multi-agent",
-    "engineering"
+    "ai-coding-agents",
+    "agent-harness",
+    "agent-orchestration",
+    "persistent-memory",
+    "multi-agent-workflows",
+    "developer-tooling",
+    "coding-agent-infrastructure",
+    "agents-md",
+    "claude-code",
+    "cursor",
+    "codex",
+    "cli"
   ],
   "author": "wanderpe",
   "license": "MIT",
