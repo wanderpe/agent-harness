@@ -147,6 +147,26 @@ function tryLinkSkills(targetDir, linkDir) {
   return false;
 }
 
+function detectVerifyCommands(targetDir, stack, standardsMode) {
+  const fallback = STACKS[stack]?.verify || [];
+  if (standardsMode !== 'existing' || !['nextjs', 'node-typescript'].includes(stack)) {
+    return fallback;
+  }
+  const pkgPath = path.join(targetDir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return fallback;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    const scripts = pkg.scripts || {};
+    const detected = [];
+    if (scripts.typecheck) detected.push('npm run typecheck');
+    if (scripts.lint) detected.push('npm run lint');
+    if (scripts.test && !/no test specified/i.test(scripts.test)) detected.push('npm test');
+    return detected.length > 0 ? detected : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
 function detectProjectStack(targetDir) {
   if (fs.existsSync(path.join(targetDir, 'composer.json'))) {
     return 'laravel';
@@ -348,12 +368,13 @@ async function handleInit(args) {
   }
 
   // 5. Write .agents/config.json
+  const detectedVerify = detectVerifyCommands(targetDir, chosenStack, standardsMode);
   const config = {
     version: PKG_VERSION,
     stack: chosenStack,
     standardsMode,
     adapters: installedAdapters,
-    verify: STACKS[chosenStack].verify || [],
+    verify: detectedVerify,
     guardrails: {
       protectedPaths: ['.env', '*.pem', '*.key'],
       maxFilesChanged: 25,
@@ -805,7 +826,11 @@ function handleVerify(args = []) {
     console.log(`${c.bold}[${i + 1}/${commands.length}]${c.reset} ${c.cyan}${cmd}${c.reset}`);
     const res = spawnSync(cmd, { cwd: targetDir, stdio: 'inherit', shell: true });
     if (res.status !== 0) {
-      console.log(`\n${c.red}${c.bold}✖ VERIFY FAILED${c.reset} at step ${i + 1}: ${c.cyan}${cmd}${c.reset} (exit code ${res.status ?? 1})\n`);
+      console.log(`\n${c.red}${c.bold}✖ VERIFY FAILED${c.reset} at step ${i + 1}: ${c.cyan}${cmd}${c.reset} (exit code ${res.status ?? 1})`);
+      if (config.standardsMode === 'existing') {
+        console.log(`${c.gray}  Tip: On existing codebases with pre-existing baseline errors, scope "verify" in .agents/config.json to your passing test/check scripts.${c.reset}`);
+      }
+      console.log('');
       process.exit(res.status || 1);
     }
     console.log(`${c.green}✔ Passed${c.reset}\n`);

@@ -26,8 +26,9 @@
 - **Tier 3 (Catalogs)**: `.agents/memory/services.md` and `models-schema.md` (Service maps and active schema tables)
 - **Memory Router**: `.agents/memory/INDEX.md` or `.agents/MEMORY.md` (Master index table)
 
-## Multi-Agent Workflow Pipeline
-When executing features or fixes, strictly adhere to `.agents/workflows/multiple-agent-workflow.md`:
+## Multi-Agent Workflow & Complexity Fast-Path
+- **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
+- **`MEDIUM` / `LARGE` Pipeline:** Adhere to `.agents/workflows/multiple-agent-workflow.md`:
 1. **Agent 0 (Task Context Builder)**: Gathers scope, files, and contracts -> writes `TASK_CONTEXT.md` -> [User Gate 0]
 2. **Agent 1 (Architect)**: Evaluates trade-offs, schemas, edge cases -> writes `ARCHITECTURE_PLAN.md` -> [User Gate 1]
 3. **Agent 2 (Implementation Engineer)**: Executes code changes following plans -> conducts self-review

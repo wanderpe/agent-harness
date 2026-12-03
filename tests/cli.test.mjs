@@ -170,3 +170,27 @@ test('init (existing laravel) installs Legacy Canonical References and backend l
     cleanupTempDir(dir);
   }
 });
+
+test('init (existing nextjs) detects package.json scripts for verify instead of blind npx tsc --noEmit', () => {
+  const dir = makeTempDir('nextjs-existing');
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'existing-next-app',
+        scripts: {
+          lint: 'next lint',
+          test: 'node --test script/test-order-pricing.cjs',
+        },
+        dependencies: { next: '^15.0.0' },
+      }, null, 2)
+    );
+    const res = runCli(['--stack', 'nextjs', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+    assert.deepEqual(cfg.verify, ['npm run lint', 'npm test']);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

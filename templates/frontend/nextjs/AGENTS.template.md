@@ -22,8 +22,9 @@
 4. **Token Management**: Refresh tokens and credentials must be handled through HTTP-only cookies or dedicated services.
 5. **Token Optimization (Caveman Protocol)**: All agents operate under the `caveman` skill to maximize engineering signal and minimize token waste (terse output, zero filler, immediate code/diff delivery).
 
-## Multi-Agent Workflow
-Refer to `.agents/workflows/multiple-agent-workflow.md` or `.agents/workflows/frontend-engineer.md` for execution steps.
+## Multi-Agent Workflow & Complexity Fast-Path
+- **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
+- **`MEDIUM` / `LARGE` Pipeline:** Refer to `.agents/workflows/multiple-agent-workflow.md` or `.agents/workflows/frontend-engineer.md` for execution steps.
 
 ## Quick Commands
 - Dev Server: `npm run dev`

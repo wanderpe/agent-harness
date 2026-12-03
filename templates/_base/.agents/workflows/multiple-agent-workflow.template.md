@@ -12,7 +12,7 @@ Avoid multi-agent coordination overhead on trivial tasks — match pipeline weig
 
 | Tier | Scope | Active Pipeline |
 | :--- | :--- | :--- |
-| **`SMALL`** | 1–2 files, clear bug/tweak, no schema/API contract change | Single strong Implementer + Outside Judge check (skip Architect & heavy handoffs) |
+| **`SMALL`** | 1–2 files, clear bug/tweak, no schema/API contract change | **Zero-Ceremony Fast-Path:** Skip `manage-state` & `.agent-work/` artifacts; read target file + sibling test, fix, run targeted tests + `verify` |
 | **`MEDIUM`** | Single-domain feature or moderate refactor | Context Builder → Architect → Implementer → Dual Review/QA |
 | **`LARGE`** | Cross-domain, DB migration, auth/tenancy, or infra change | Full 6-agent pipeline with Gates 0, 1, and Final Verdict |
 
