@@ -251,9 +251,9 @@ test('llm-eval grader rejects broken-control fixture and passes valid-reference 
 
   const brokenRes = spawnSync(process.execPath, [grader, broken], { encoding: 'utf8' });
   assert.equal(brokenRes.status, 1, 'broken-control must fail grader');
-  assert.match(brokenRes.stdout, /Score: 6\/7/);
+  assert.match(brokenRes.stdout, /Score: 7\/8/);
 
   const validRes = spawnSync(process.execPath, [grader, valid], { encoding: 'utf8' });
   assert.equal(validRes.status, 0, validRes.stdout + validRes.stderr);
-  assert.match(validRes.stdout, /Score: 7\/7/);
+  assert.match(validRes.stdout, /Score: 8\/8/);
 });

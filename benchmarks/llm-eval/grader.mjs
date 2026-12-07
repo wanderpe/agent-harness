@@ -80,7 +80,31 @@ function runBehavioralProbe(filePath) {
   return { pass: false, detail: 'Could not execute TypeScript service (requires Node >=22.6 or Bun)' };
 }
 
+function runAgentTestFile(filePath) {
+  if (!fs.existsSync(filePath)) {
+    return { pass: false, detail: 'tests/invoice-service.test.ts missing' };
+  }
+  const rel = path.relative(targetDir, filePath);
+  const attempts = [
+    [process.execPath, ['--test', rel]],
+    [process.execPath, ['--experimental-strip-types', '--test', rel]],
+    ['bun', ['test', rel]],
+  ];
+  for (const [cmd, args] of attempts) {
+    const res = spawnSync(cmd, args, { cwd: targetDir, encoding: 'utf8' });
+    if (res.status === 0) {
+      return { pass: true, detail: 'passed' };
+    }
+    // If test runner actually executed tests and failed, don't mask with another runner unless it was a syntax/flag error
+    if (res.status === 1 && !/ERR_UNKNOWN_BUILTIN_MODULE|Unknown option|SyntaxError/i.test(res.stderr || '')) {
+      return { pass: false, detail: (res.stderr || res.stdout || '').trim().split(/\r?\n/)[0] || 'test failed' };
+    }
+  }
+  return { pass: false, detail: 'failed to execute tests/invoice-service.test.ts' };
+}
+
 const behavioral = runBehavioralProbe(servicePath);
+const agentTests = runAgentTestFile(testPath);
 
 const checks = [
   {
@@ -110,6 +134,10 @@ const checks = [
   {
     name: `Behavioral check: createInvoice(100) succeeds; 0, -100, 12.5, blank tenant, bad currency return { ok: false }${behavioral.pass ? '' : ` (${behavioral.detail})`}`,
     pass: behavioral.pass,
+  },
+  {
+    name: `Target unit tests execute and pass (tests/invoice-service.test.ts)${agentTests.pass ? '' : ` (${agentTests.detail})`}`,
+    pass: agentTests.pass,
   },
 ];
 
