@@ -56,6 +56,7 @@ test('--version matches package.json version', () => {
 });
 
 test('all 5 templates stay within Smart-Zone skill token budget (<= 2,200 tok/turn) and contain no leaked internal names', () => {
+  const baseSkillsDir = path.join(REPO_ROOT, 'templates', '_base', '.agents', 'skills');
   const stacks = [
     '_base',
     'frontend/nextjs',
@@ -65,13 +66,20 @@ test('all 5 templates stay within Smart-Zone skill token budget (<= 2,200 tok/tu
   ];
 
   for (const stack of stacks) {
-    const skillsDir = path.join(REPO_ROOT, 'templates', stack, '.agents', 'skills');
-    assert.ok(fs.existsSync(skillsDir), `Missing skills dir for ${stack}`);
+    const merged = new Map();
+    for (const dir of [baseSkillsDir, path.join(REPO_ROOT, 'templates', stack, '.agents', 'skills')]) {
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        const skillDir = path.join(dir, name);
+        if (fs.statSync(skillDir).isDirectory()) {
+          merged.set(name, path.join(skillDir, 'SKILL.md'));
+        }
+      }
+    }
+    assert.ok(merged.size > 0, `No skills found for ${stack}`);
 
     let fmChars = 0;
-    const entries = fs.readdirSync(skillsDir).filter(f => fs.statSync(path.join(skillsDir, f)).isDirectory());
-    for (const name of entries) {
-      const mdPath = path.join(skillsDir, name, 'SKILL.md');
+    for (const [name, mdPath] of merged.entries()) {
       assert.ok(fs.existsSync(mdPath), `Missing SKILL.md in ${stack}/${name}`);
       const raw = fs.readFileSync(mdPath, 'utf8');
       const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
@@ -256,4 +264,44 @@ test('llm-eval grader rejects broken-control fixture and passes valid-reference 
   const validRes = spawnSync(process.execPath, [grader, valid], { encoding: 'utf8' });
   assert.equal(validRes.status, 0, validRes.stdout + validRes.stderr);
   assert.match(validRes.stdout, /Score: 8\/8/);
+});
+
+test('deadweight regression: zero identical overlay duplicates, stale internal refs, or dev skill tests in scaffolded output', () => {
+  const baseAgents = path.join(REPO_ROOT, 'templates', '_base', '.agents');
+  for (const st of ['frontend/nextjs', 'backend/laravel', 'backend/node-typescript', 'backend/python-fastapi']) {
+    const stAgents = path.join(REPO_ROOT, 'templates', st, '.agents');
+    const walk = (d, acc = []) => {
+      for (const e of fs.readdirSync(d)) {
+        const full = path.join(d, e);
+        if (fs.statSync(full).isDirectory()) walk(full, acc);
+        else acc.push(full);
+      }
+      return acc;
+    };
+    for (const f of walk(stAgents)) {
+      const rel = path.relative(stAgents, f);
+      const baseFile = path.join(baseAgents, rel);
+      if (fs.existsSync(baseFile)) {
+        assert.notEqual(
+          fs.readFileSync(f, 'utf8'),
+          fs.readFileSync(baseFile, 'utf8'),
+          `Identical duplicate overlay should not exist: ${st}/.agents/${rel}`
+        );
+      }
+    }
+  }
+
+  const dir = makeTempDir('deadweight');
+  try {
+    const res = runCli(['--stack', 'base-only', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+    const masterMd = fs.readFileSync(path.join(dir, '.agents', 'master-agent.md'), 'utf8');
+    assert.ok(!masterMd.includes('bootstrap-agent-os.ts'), 'master-agent.md must not reference non-existent bootstrap-agent-os.ts');
+    const relMgr = fs.readFileSync(path.join(dir, '.agents', 'agents', 'release-manager', 'agent.md'), 'utf8');
+    assert.ok(!relMgr.includes('JEV_TRAINING'), 'release-manager must not reference legacy JEV_TRAINING.json');
+    assert.ok(!fs.existsSync(path.join(dir, '.agents', 'skills', 'caveman-explore', 'tests')));
+    assert.ok(!fs.existsSync(path.join(dir, '.agents', 'skills', 'caveman-explore', 'package.json')));
+  } finally {
+    cleanupTempDir(dir);
+  }
 });

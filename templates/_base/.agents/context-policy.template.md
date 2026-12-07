@@ -66,7 +66,7 @@ Every agent operates within defined context boundaries:
 
 ### Agent 5: Release Manager
 * **ALWAYS READ**: `IMPLEMENTATION_REPORT.md` (file list), `CODE_REVIEW.md` (verdict), `QA_REPORT.md` (verdict), [`.agents/memory.md`](./memory.md) (recent change index).
-* **READ WHEN NEEDED**: `git status`, `git diff --stat`, `TASK_CONTEXT.md` / `REQUIREMENT.md` / `HOTFIX_CONTEXT.md` (on-demand ONLY for generating `JEV_TRAINING.json` T0 evidence).
+* **READ WHEN NEEDED**: `git status`, `git diff --stat`, `TASK_CONTEXT.md` / `REQUIREMENT.md` / `HOTFIX_CONTEXT.md` (on-demand ONLY if summarizing release scope).
 * **DO NOT READ**: Full architecture documents, test plans, detailed review diff discussions.
 
 ---
