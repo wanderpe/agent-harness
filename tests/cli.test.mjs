@@ -243,3 +243,17 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
     }
   }
 });
+
+test('llm-eval grader rejects broken-control fixture and passes valid-reference fixture', () => {
+  const grader = path.join(REPO_ROOT, 'benchmarks', 'llm-eval', 'grader.mjs');
+  const broken = path.join(REPO_ROOT, 'benchmarks', 'llm-eval', 'fixtures', 'broken-control');
+  const valid = path.join(REPO_ROOT, 'benchmarks', 'llm-eval', 'fixtures', 'valid-reference');
+
+  const brokenRes = spawnSync(process.execPath, [grader, broken], { encoding: 'utf8' });
+  assert.equal(brokenRes.status, 1, 'broken-control must fail grader');
+  assert.match(brokenRes.stdout, /Score: 6\/7/);
+
+  const validRes = spawnSync(process.execPath, [grader, valid], { encoding: 'utf8' });
+  assert.equal(validRes.status, 0, validRes.stdout + validRes.stderr);
+  assert.match(validRes.stdout, /Score: 7\/7/);
+});
