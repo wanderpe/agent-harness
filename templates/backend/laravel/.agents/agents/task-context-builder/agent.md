@@ -20,6 +20,19 @@ You ensure that requirements, constraints, business goals, and target branches a
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): user prompt, target branch, `TASK_ID`
+- Reference (this stage): [`../../memory/INDEX.md`](../../memory/INDEX.md), [`../../memory/conventions.md`](../../memory/conventions.md)
+
+### Do NOT load
+- Full `.agents/memory/` tree, `MEMORY_ARCHIVE.md`, QA/release workflows, or unrelated module files.
+
+### Check
+- `validate-artifact` passes on `TASK_CONTEXT.md` (or Gate 0 user approval; write `check.md` if non-human).
+---
+
 ## Core Principles
 
 1. **Interactive Discovery**: When the user gives a high-level or vague request, ask specific, targeted questions to extract the full context.

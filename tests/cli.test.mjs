@@ -194,3 +194,39 @@ test('init (existing nextjs) detects package.json scripts for verify instead of 
     cleanupTempDir(dir);
   }
 });
+
+test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md adapter, stage contracts, and valid links', () => {
+  const stacks = ['base-only', 'nextjs', 'laravel', 'node-typescript', 'python-fastapi'];
+  for (const stack of stacks) {
+    const dir = makeTempDir(`walk-${stack}`);
+    try {
+      const initRes = runCli(['--stack', stack, '--mode', 'existing'], dir);
+      assert.equal(initRes.status, 0, initRes.stderr);
+
+      const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+      const lineCount = agentsMd.split(/\r?\n/).length;
+      assert.ok(lineCount <= 65, `${stack} AGENTS.md too long: ${lineCount} lines`);
+      assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8').trim(), '@AGENTS.md');
+
+      const agentsDir = path.join(dir, '.agents', 'agents');
+      for (const role of fs.readdirSync(agentsDir)) {
+        const md = fs.readFileSync(path.join(agentsDir, role, 'agent.md'), 'utf8');
+        assert.match(md, /## Stage Contract/, `${stack}/${role} missing ## Stage Contract`);
+        assert.match(md, /### Inputs/, `${stack}/${role} missing ### Inputs`);
+        assert.match(md, /### Do NOT load/, `${stack}/${role} missing ### Do NOT load`);
+        assert.match(md, /### Check/, `${stack}/${role} missing ### Check`);
+      }
+
+      const docRes = runCli(['doctor'], dir);
+      assert.equal(docRes.status, 0, docRes.stderr);
+      assert.match(docRes.stdout, /All relative markdown links in AGENTS\.md, INDEX\.md, examples, and roles resolve/);
+
+      // Seed a broken link and confirm doctor flags it
+      fs.appendFileSync(path.join(dir, '.agents', 'examples', 'README.md'), '\n- [Broken](./does-not-exist.ts)\n');
+      const docWarn = runCli(['doctor'], dir);
+      assert.match(docWarn.stdout, /Broken link in \.agents\/examples\/README\.md -> \.\/does-not-exist\.ts/);
+    } finally {
+      cleanupTempDir(dir);
+    }
+  }
+});

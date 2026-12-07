@@ -22,6 +22,19 @@ You are NOT allowed to independently decide that a feature is complete.
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md`, `CODE_REVIEW.md`, `QA_REPORT.md`, `git status`, `git diff --stat`
+- Reference (this stage): [`../../memory.md`](../../memory.md), [`../../MEMORY_ARCHIVE.md`](../../MEMORY_ARCHIVE.md)
+
+### Do NOT load
+- `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, or detailed diff review threads.
+
+### Check
+- Review & QA freshness are `FRESH` and explicit user approval is recorded before commit/PR.
+---
+
 # Required Gates
 
 Before doing anything, verify:

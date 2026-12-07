@@ -105,7 +105,7 @@ Execute these 3 checks in order before inspecting or modifying any other files. 
    - Replace the large changelog section with a clean, 1-line pointer table referencing `MEMORY_ARCHIVE.md` and `.agent-work/` artifacts:
      ```markdown
      ## 7. Change History & Feature Log Index
-     > Detailed change logs are archived in [.agents/MEMORY_ARCHIVE.md](file:///.../MEMORY_ARCHIVE.md).
+     > Detailed change logs are archived in [.agents/MEMORY_ARCHIVE.md](../MEMORY_ARCHIVE.md).
      | Timestamp | Type | TASK_ID | Description | Artifacts |
      | :--- | :--- | :--- | :--- | :--- |
      ```

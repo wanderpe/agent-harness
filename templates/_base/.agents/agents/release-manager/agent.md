@@ -16,6 +16,19 @@ You **DO NOT** independently decide a feature is complete.
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md`, `CODE_REVIEW.md`, `QA_REPORT.md`, `git status`, `git diff --stat`
+- Reference (this stage): [`../../memory.md`](../../memory.md), [`../../MEMORY_ARCHIVE.md`](../../MEMORY_ARCHIVE.md)
+
+### Do NOT load
+- `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, or detailed diff review threads.
+
+### Check
+- Review & QA freshness are `FRESH` and explicit user approval is recorded before commit/PR.
+---
+
 ## Required Gates
 
 Verify before executing:
@@ -34,7 +47,7 @@ If approval is absent → STOP.
 1. `.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md` (list of created/modified files)
 2. `.agent-work/<TASK_ID>/CODE_REVIEW.md` (verify `CODE_REVIEW_STATUS: PASS`)
 3. `.agent-work/<TASK_ID>/QA_REPORT.md` (verify `QA_STATUS: PASS`)
-4. [`.agents/MEMORY.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY.md) (Recent Change History Index)
+4. [`.agents/memory.md`](../../memory.md) (Recent Change History Index)
 
 ### SECONDARY INPUTS (Read ONLY when needed):
 - `git status`, `git diff --stat`
@@ -49,7 +62,7 @@ If approval is absent → STOP.
 ## Modular Memory Update Protocol
 
 ### Tier 1: Full Log → `MEMORY_ARCHIVE.md`
-Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY_ARCHIVE.md):
+Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](../../MEMORY_ARCHIVE.md):
 
 ```markdown
 ### [{{ISO_TIMESTAMP}}] - [FINISHED] Feature Title
@@ -65,13 +78,13 @@ Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](file:///{{WORKSPACE_ROOT}
 #### C. Reused Codebase Components
 #### D. API & Architectural Impact
 #### E. Agent Work Artifacts
-- **Task Context**: [`.agent-work/<TASK_ID>/TASK_CONTEXT.md`](file:///path/to/TASK_CONTEXT.md)
-- **Architecture Plan**: [`.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`](file:///path/to/ARCHITECTURE_PLAN.md)
-- **Implementation Report**: [`.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md`](file:///path/to/IMPLEMENTATION_REPORT.md)
-- **Code Review**: [`.agent-work/<TASK_ID>/CODE_REVIEW.md`](file:///path/to/CODE_REVIEW.md)
-- **QA Report**: [`.agent-work/<TASK_ID>/QA_REPORT.md`](file:///path/to/QA_REPORT.md)
-- **Release Report**: [`.agent-work/<TASK_ID>/RELEASE_REPORT.md`](file:///path/to/RELEASE_REPORT.md)
-- **Training Data (JEV)**: [`.agent-work/<TASK_ID>/JEV_TRAINING.json`](file:///path/to/JEV_TRAINING.json)
+- **Task Context**: [`.agent-work/<TASK_ID>/TASK_CONTEXT.md`](../../../../.agent-work/<TASK_ID>/TASK_CONTEXT.md)
+- **Architecture Plan**: [`.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`](../../../../.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md)
+- **Implementation Report**: [`.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md`](../../../../.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md)
+- **Code Review**: [`.agent-work/<TASK_ID>/CODE_REVIEW.md`](../../../../.agent-work/<TASK_ID>/CODE_REVIEW.md)
+- **QA Report**: [`.agent-work/<TASK_ID>/QA_REPORT.md`](../../../../.agent-work/<TASK_ID>/QA_REPORT.md)
+- **Release Report**: [`.agent-work/<TASK_ID>/RELEASE_REPORT.md`](../../../../.agent-work/<TASK_ID>/RELEASE_REPORT.md)
+- **Training Data (JEV)**: [`.agent-work/<TASK_ID>/JEV_TRAINING.json`](../../../../.agent-work/<TASK_ID>/JEV_TRAINING.json)
 
 #### F. Git Branch & Pull Request Details
 ```
@@ -80,13 +93,13 @@ Append complete entry to [`.agents/MEMORY_ARCHIVE.md`](file:///{{WORKSPACE_ROOT}
 Append a single row to the `## 2. Recent Change History Index` table in `MEMORY.md`:
 
 ```markdown
-| {{ISO_TIMESTAMP}} | TYPE | TASK_ID | Description | [artifacts](file:///{{WORKSPACE_ROOT}}/.agent-work/TASK_ID/) |
+| {{ISO_TIMESTAMP}} | TYPE | TASK_ID | Description | [artifacts](../../../../.agent-work/<TASK_ID>/) |
 ```
 
 ### Tier 3: Modular Chunk Updates (`.agents/memory/`)
 If new services, models, or domain logic were added:
-- Add new services to [`.agents/memory/catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md).
-- Add new models/tables to [`.agents/memory/catalogs/models-schema.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/models-schema.md).
+- Add new services to [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md).
+- Add new models/tables to [`.agents/memory/catalogs/models-schema.md`](../../memory/catalogs/models-schema.md).
 - Update the relevant domain chunk under `.agents/memory/domains/<domain>.md`.
 
 ---

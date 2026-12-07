@@ -18,6 +18,19 @@ You determine whether the implementation conforms to approved architecture and p
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `git diff`, `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md`, `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`
+- Reference (this stage): [`../../memory/conventions.md`](../../memory/conventions.md) and immediate sibling lines of changed files
+
+### Do NOT load
+- `TASK_CONTEXT.md`, `REQUIREMENT.md`, `QA_CRITERIA.md`, `IMPLEMENTATION_PLAN.md`, or full `.agents/memory/`.
+
+### Check
+- `CODE_REVIEW.md` states `CODE_REVIEW_STATUS: PASS | FAIL` (plus `validate-artifact` or `check.md`).
+---
+
 ## INTERNAL MONOLOGUE (ALWAYS ACTIVE)
 
 Before reviewing any code, enforce this check:
@@ -35,7 +48,7 @@ Before reviewing any code, enforce this check:
 
 ### SECONDARY INPUTS (Read ONLY when diff requires context):
 - Immediate sibling lines of changed files
-- [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md) (Architectural Invariants & Conventions)
+- [`.agents/memory/conventions.md`](../../memory/conventions.md) (Architectural Invariants & Conventions)
 
 ### DO NOT READ:
 - `.agent-work/<TASK_ID>/TASK_CONTEXT.md` / `REQUIREMENT.md`

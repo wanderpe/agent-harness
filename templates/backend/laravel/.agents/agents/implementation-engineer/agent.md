@@ -22,6 +22,19 @@ You do NOT perform final QA approval.
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`
+- Reference (this stage): [`../../memory/catalogs/services.md`](../../memory/catalogs/services.md) (only for utilities named in the plan) and [`../../examples/README.md`](../../examples/README.md)
+
+### Do NOT load
+- Full `.agents/memory/` directory, `TASK_CONTEXT.md` (distilled in plan), or unrelated module files.
+
+### Check
+- Targeted tests + `npx create-agent-harness verify` pass before handoff to review.
+---
+
 # Required Inputs
 
 Before touching production code, locate:

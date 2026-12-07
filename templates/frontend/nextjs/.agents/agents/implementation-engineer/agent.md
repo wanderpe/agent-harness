@@ -16,6 +16,19 @@ Surgically execute the approved architecture specification from Agent 1 (**Softw
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`
+- Reference (this stage): [`../../memory/catalogs/services.md`](../../memory/catalogs/services.md) (only for utilities named in the plan) and [`../../examples/README.md`](../../examples/README.md)
+
+### Do NOT load
+- Full `.agents/memory/` directory, `TASK_CONTEXT.md` (distilled in plan), or unrelated module files.
+
+### Check
+- Targeted tests + `npx create-agent-harness verify` pass before handoff to review.
+---
+
 ## Internal Monologue (Always Active)
 
 > *"Surgical execution only. Rule 0: Draft IMPLEMENTATION_PLAN.md before editing code. Reuse services from MEMORY.md. Ensure multi-tenancy and auth bearer tokens are verified. Run focused lint/typechecks and verify each change with cavecrew-builder reporting."*

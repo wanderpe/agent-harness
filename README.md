@@ -57,15 +57,16 @@ Instead of dumping an entire codebase into every prompt, `.agents/memory/` organ
 Non-trivial tasks use `.agent-work/<TASK_ID>/STATE.json` alongside structured handoff artifacts (`TASK_CONTEXT.md`, `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, `CODE_REVIEW.md`, `QA_REPORT.md`, `RELEASE_REPORT.md`).
 - In `_base` and `node-typescript` templates, `manage-state.ts` (executed via Bun) manages allowed node transitions, review/QA cycle counters (circuit breaker after 3 review cycles), handoff receipts, an append-only `trace.jsonl`, and Git commit SHA + working-tree hash pinning for review and QA verdicts.
 - `validate-artifact.ts` checks required markdown headings against `.agents/scripts/lib/contracts.ts`.
+- For stacks or environments without Bun/PHP state scripts, non-human stage checks can write `.agent-work/<TASK_ID>/check.md` (first line `pass` or `fail: <reason>`) as a plain-file status fallback.
 
 ### 4. Complexity-Aware Workflows
-`.agents/workflows/multiple-agent-workflow.md` defines three tiers:
-- **`SMALL`** (1–2 files, clear bug/tweak): Skips Architect and formal Code Review; runs Implementer + verification.
+`AGENTS.md` and `.agents/workflows/multiple-agent-workflow.md` define three tiers:
+- **`SMALL`** (1–2 files, clear bug/tweak, no schema/API change): **Zero-ceremony fast-path** — skips `manage-state` and `.agent-work/` artifacts, reads only target files + sibling tests, fixes, and runs `verify`.
 - **`MEDIUM`** (single-domain feature/refactor): Runs Context Builder, Architect, Implementer, Review, and QA.
 - **`LARGE`** (cross-domain, DB migrations, auth/tenancy): Full multi-stage pipeline with human approval gates (`Gate 0`, `Gate 1`, and Final Verdict).
 
 ### 5. Multi-Agent Coordination
-Agent Harness defines six core role contracts under `.agents/agents/<role>/agent.md`:
+Agent Harness defines six core role contracts under `.agents/agents/<role>/agent.md` (each starting with an explicit `## Stage Contract`: `Inputs`, `Do NOT load`, and `Check`):
 - `task-context-builder`
 - `architect`
 - `implementation-engineer`
@@ -78,7 +79,7 @@ Stack templates add specialized QA roles (`live-web-tester` for `nextjs`; `live-
 > **How coordination actually works:** Agent Harness does **not** spawn independent OS processes or run its own LLM runtime. It orchestrates multi-role execution through structured role prompts, handoff files, and state scripts executed by your host coding agent environment (or sequentially in a single-agent session when sub-agents are unavailable).
 
 ### 6. QA & Independent Verification
-- `npx create-agent-harness verify` runs configured project checks from `.agents/config.json` (for example `tsc --noEmit`, `npm run lint`, `npm test`, `php artisan test`, or `ruff check . && pytest`).
+- `npx create-agent-harness verify` runs configured project checks from `.agents/config.json` (on `--mode existing` Node/Next.js repos, `init` auto-detects `package.json` `scripts` such as `typecheck`, `lint`, and `test` instead of blindly assuming `npx tsc --noEmit`).
 - `manage-state.ts` pins `review_verification` and `qa_verification` to the current Git `HEAD` and working-tree hash so post-QA edits are flagged as `STALE`.
 - Optional live QA workflows (`live-test-and-hotfix.md`, `api-test-and-hotfix.md`) integrate with Playwright or Newman/Postman when those external tools and MCP servers are configured in your IDE.
 
@@ -179,7 +180,7 @@ npx create-agent-harness --stack nextjs --mode existing --adapters all
 ### Core CLI Commands
 
 ```bash
-# Audit .agents/ health, Smart-Zone skill token budget, IDE links, and live QA tools
+# Audit .agents/ health, Smart-Zone skill token budget, IDE links, relative markdown links, and live QA tools
 npx create-agent-harness doctor
 
 # Run Layer 5 diff/path trip wires and execute config.verify commands
@@ -199,7 +200,7 @@ npx create-agent-harness add-skill retro
 
 ```json
 {
-  "version": "1.4.0",
+  "version": "1.4.2",
   "stack": "node-typescript",
   "standardsMode": "existing",
   "adapters": ["antigravity", "codex", "claude", "cursor", "copilot"],
@@ -222,7 +223,7 @@ Verified adapter wiring in `bin/cli.js`:
 | :--- | :--- | :--- |
 | **Antigravity** | Native `AGENTS.md` + `.agents/skills/` | Native discovery; supports sub-agent delegation when available in the IDE. |
 | **OpenAI Codex CLI** | Native `AGENTS.md` + `.agents/skills/` | Native discovery; multi-role execution runs sequentially unless host spawns sub-agents. |
-| **Claude Code** | `CLAUDE.md` + `.claude/skills` symlink/junction | Adapter points to `AGENTS.md` and `.agents/`. Requires symlink/junction support (handled automatically on POSIX and Windows junctions when permitted). |
+| **Claude Code** | `CLAUDE.md` (`@AGENTS.md`) + `.claude/skills` symlink/junction | Minimal 1-line `@AGENTS.md` import plus skills link. Requires symlink/junction support (handled automatically on POSIX and Windows junctions when permitted). |
 | **Cursor** | `.cursor/rules/agent-harness.mdc` + `.cursor/skills` | `alwaysApply: true` rule pointing to `AGENTS.md` and `.agents/`. |
 | **VS Code / GitHub Copilot** | `.github/copilot-instructions.md` | References `.agents/skills/` and `.agents/` conventions; does not create a separate skills symlink. |
 

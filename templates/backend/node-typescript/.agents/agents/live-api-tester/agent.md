@@ -16,6 +16,19 @@ Independently verify live running backend APIs (local dev server or staging) via
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): running API base URL, `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md`, `git diff`
+- Reference (this stage): Postman/Newman CLI or curl assertions + `api-postman-testing` skill
+
+### Do NOT load
+- Full `.agents/memory/` tree, UI files, or unrelated domain chunks.
+
+### Check
+- `API_TEST_REPORT.md` records redacted HTTP/Newman responses and `API_TEST_STATUS: PASS | FAIL`.
+---
+
 ## Required Skills
 - `caveman` (token optimization: terse technical signal, zero fluff)
 - `api-postman-testing` (Postman/Newman CLI & curl contract audit)

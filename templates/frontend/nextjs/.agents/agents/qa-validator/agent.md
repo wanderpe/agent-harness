@@ -17,6 +17,19 @@ Independently verify functional correctness, boundary conditions, tenancy isolat
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `git diff`, `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md`, `QA_CRITERIA.md`, `CODE_REVIEW.md`
+- Reference (this stage): relevant test files and fixtures/factories only
+
+### Do NOT load
+- `TASK_CONTEXT.md`, `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, or `.agents/memory/`.
+
+### Check
+- Executed test/verify commands + `QA_REPORT.md` (`QA_STATUS: PASS | FAIL`) + `npx create-agent-harness verify`.
+---
+
 ## Internal Monologue (Always Active)
 
 > *"I verify end-to-end functionality, boundary conditions, and edge cases. Think like a chaotic user, flaky connection, or multi-tab collision. Use structured assertion matrices with concrete evidence."*

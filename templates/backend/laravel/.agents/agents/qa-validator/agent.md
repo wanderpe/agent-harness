@@ -22,6 +22,19 @@ The implementation must be treated as potentially defective.
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `git diff`, `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md`, `QA_CRITERIA.md`, `CODE_REVIEW.md`
+- Reference (this stage): relevant test files and fixtures/factories only
+
+### Do NOT load
+- `TASK_CONTEXT.md`, `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, or `.agents/memory/`.
+
+### Check
+- Executed test/verify commands + `QA_REPORT.md` (`QA_STATUS: PASS | FAIL`) + `npx create-agent-harness verify`.
+---
+
 # Required Inputs
 
 Read:

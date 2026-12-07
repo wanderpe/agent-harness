@@ -14,11 +14,11 @@
 - **Preserve Integrity**: Do not reformat untouched files, modify unrelated logic, or introduce new unrequested packages/architectural layers.
 
 ## 3. Reusability & Zero Duplicate Logic
-- **Check Memory First**: Inspect [`.agents/memory/INDEX.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/INDEX.md) and [`catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md) before writing new helpers, services, or utilities.
+- **Check Memory First**: Inspect [`.agents/memory/INDEX.md`](../memory/INDEX.md) and [`catalogs/services.md`](../memory/catalogs/services.md) before writing new helpers, services, or utilities.
 - **Never Recreate Existing Utilities**: If a domain service, action, or helper exists, reuse it.
 
 ## 4. Architectural Invariants
-- **Conventions Compliance**: Strictly adhere to [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md):
+- **Conventions Compliance**: Strictly adhere to [`.agents/memory/conventions.md`](../memory/conventions.md):
   - Primary Keys: {{PRIMARY_KEY_STRATEGY}}
   - Precision: {{MONEY_PRECISION_RULE}}
   - Idempotency & Transactions: {{TRANSACTION_RULE}}
@@ -27,7 +27,7 @@
 {{/IF}}
 
 ## 5. Context Budget & Boundary Policy
-- **Modular Loading**: Load only designated domain chunks under `.agents/memory/domains/` per [`.agents/CONTEXT_POLICY.md`](file:///{{WORKSPACE_ROOT}}/.agents/CONTEXT_POLICY.md). Never load the entire memory tree.
+- **Modular Loading**: Load only designated domain chunks under `.agents/memory/domains/` per [`.agents/context-policy.md`](../context-policy.md). Never load the entire memory tree.
 
 ## YAGNI & KISS (Anti-Over-Engineering)
 - **Build only what is requested:** Reject unrequested features, speculative abstractions, unused config options, and premature helper wrappers.

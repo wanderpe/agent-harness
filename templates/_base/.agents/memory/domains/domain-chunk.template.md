@@ -26,7 +26,7 @@ relevant_models:
 | Service / Class | File Path | Responsibility & Rules |
 | :--- | :--- | :--- |
 {{#DOMAIN_SERVICE_ROWS}}
-| `{{SERVICE_NAME}}` | [`{{SERVICE_FILE}}`](file:///{{WORKSPACE_ROOT}}/{{SERVICE_FILE}}) | **{{SERVICE_ROLE}}**: {{SERVICE_DESCRIPTION}} |
+| `{{SERVICE_NAME}}` | [`{{SERVICE_FILE}}`](../../../{{SERVICE_FILE}}) | **{{SERVICE_ROLE}}**: {{SERVICE_DESCRIPTION}} |
 {{/DOMAIN_SERVICE_ROWS}}
 
 ---

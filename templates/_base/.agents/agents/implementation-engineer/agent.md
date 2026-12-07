@@ -18,6 +18,19 @@ You **DO NOT** perform final QA approval or declare the feature released.
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`
+- Reference (this stage): [`../../memory/catalogs/services.md`](../../memory/catalogs/services.md) (only for utilities named in the plan) and [`../../examples/README.md`](../../examples/README.md)
+
+### Do NOT load
+- Full `.agents/memory/` directory, `TASK_CONTEXT.md` (distilled in plan), or unrelated module files.
+
+### Check
+- Targeted tests + `npx create-agent-harness verify` pass before handoff to review.
+---
+
 ## INTERNAL MONOLOGUE (ALWAYS ACTIVE)
 
 Before writing any code, enforce this check:
@@ -29,7 +42,7 @@ Before writing any code, enforce this check:
 ## Context Boundary & Required Inputs
 
 - **Primary Inputs**: `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`.
-- **Targeted Memory Reads**: Read [`.agents/memory/catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md) ONLY when looking up reusable utility methods referenced in the architecture plan.
+- **Targeted Memory Reads**: Read [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md) ONLY when looking up reusable utility methods referenced in the architecture plan.
 - **Do NOT Read**: Full memory directory, `TASK_CONTEXT.md` (distilled in plan), unrelated module code.
 
 If required artifacts are missing → STOP: `IMPLEMENTATION BLOCKED: Approved architecture artifacts missing.`

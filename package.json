@@ -1,6 +1,6 @@
 {
   "name": "create-agent-harness",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "The engineering operating system for AI coding agents: shared standards, persistent memory, task state, and verification gates.",
   "main": "bin/cli.js",
   "bin": {

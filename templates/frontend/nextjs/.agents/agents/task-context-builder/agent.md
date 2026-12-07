@@ -28,6 +28,19 @@ This agent operates in two modes depending on the invoking workflow:
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): user prompt, target branch, `TASK_ID`
+- Reference (this stage): [`../../memory/INDEX.md`](../../memory/INDEX.md), [`../../memory/conventions.md`](../../memory/conventions.md)
+
+### Do NOT load
+- Full `.agents/memory/` tree, `MEMORY_ARCHIVE.md`, QA/release workflows, or unrelated module files.
+
+### Check
+- `validate-artifact` passes on `TASK_CONTEXT.md` (or Gate 0 user approval; write `check.md` if non-human).
+---
+
 ## Internal Monologue (Always Active)
 
 > *"Extract 100% clear, unambiguous requirements with zero narrative fluff. Check MEMORY.md and run fast parallel searches before asking redundant questions. Every ambiguity left unresolved multiplies implementation cost 10x."*

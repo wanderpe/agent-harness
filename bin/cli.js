@@ -458,6 +458,50 @@ async function handleInit(args) {
   console.log('');
 }
 
+function findBrokenMarkdownLinks(targetDir) {
+  const filesToScan = [
+    path.join(targetDir, 'AGENTS.md'),
+    path.join(targetDir, '.agents', 'memory', 'INDEX.md'),
+    path.join(targetDir, '.agents', 'examples', 'README.md'),
+  ];
+  const agentsDir = path.join(targetDir, '.agents', 'agents');
+  if (fs.existsSync(agentsDir)) {
+    for (const role of fs.readdirSync(agentsDir)) {
+      const md = path.join(agentsDir, role, 'agent.md');
+      if (fs.existsSync(md)) filesToScan.push(md);
+    }
+  }
+
+  const broken = [];
+  const linkRe = /\[[^\]]+\]\(([^)\s]+)\)/g;
+  for (const filePath of filesToScan) {
+    if (!fs.existsSync(filePath)) continue;
+    const relSource = path.relative(targetDir, filePath).replace(/\\/g, '/');
+    const content = fs.readFileSync(filePath, 'utf8');
+    let match;
+    while ((match = linkRe.exec(content)) !== null) {
+      const rawTarget = match[1].trim();
+      if (
+        !rawTarget ||
+        rawTarget.startsWith('#') ||
+        /^(https?:|mailto:|file:)/i.test(rawTarget) ||
+        rawTarget.includes('{{') ||
+        rawTarget.includes('<TASK_ID>') ||
+        rawTarget.includes('.agent-work')
+      ) {
+        continue;
+      }
+      const cleanTarget = rawTarget.split('#')[0];
+      if (!cleanTarget) continue;
+      const resolved = path.resolve(path.dirname(filePath), cleanTarget);
+      if (!fs.existsSync(resolved)) {
+        broken.push({ source: relSource, target: rawTarget });
+      }
+    }
+  }
+  return broken;
+}
+
 function handleDoctor() {
   const targetDir = process.cwd();
   const agentsDir = path.join(targetDir, '.agents');
@@ -599,6 +643,17 @@ function handleDoctor() {
     } else {
       pass(`Base stack (no stack-specific live QA CLI required)`);
     }
+  }
+
+  // 6. Link & Reference Integrity
+  console.log(`\n${c.bold}6. Link & Reference Integrity${c.reset}`);
+  const brokenLinks = findBrokenMarkdownLinks(targetDir);
+  if (brokenLinks.length === 0) {
+    pass(`All relative markdown links in AGENTS.md, INDEX.md, examples, and roles resolve`);
+  } else {
+    brokenLinks.forEach(({ source, target }) => {
+      warn(`Broken link in ${source} -> ${target}`);
+    });
   }
 
   console.log('');

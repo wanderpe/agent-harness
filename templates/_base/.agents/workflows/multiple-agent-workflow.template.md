@@ -98,6 +98,9 @@ All agents read and update the machine-readable task state file:
 }
 ```
 
+### File-First Stage Check (`check.md`) Fallback
+When `manage-state` is unavailable (e.g., stacks without Bun/PHP) or when a human wants plain-file status on disk, any non-human stage check writes `.agent-work/<TASK_ID>/check.md` whose **first line** is strictly `pass` or `fail: <reason>`. A `fail:` halts progression until fixed. (`SMALL` fast-path tasks still skip `.agent-work/` completely.)
+
 ---
 
 ## 4. State Machine Execution Steps

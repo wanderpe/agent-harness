@@ -17,5 +17,5 @@ updated: {{ISO_TIMESTAMP}}
 
 | Service / Class | File Path | Method / Capability | Reuse Rule |
 | :--- | :--- | :--- | :--- |
-| `{{SERVICE_NAME}}` | [`{{SERVICE_FILE}}`](file:///{{WORKSPACE_ROOT}}/{{SERVICE_FILE}}) | {{SERVICE_CAPABILITY}} | **REUSE** for {{SERVICE_REUSE_CONDITIONS}} |
+| `{{SERVICE_NAME}}` | [`{{SERVICE_FILE}}`](../../../{{SERVICE_FILE}}) | {{SERVICE_CAPABILITY}} | **REUSE** for {{SERVICE_REUSE_CONDITIONS}} |
 {{/DISCOVERED_SERVICES_BY_DOMAIN}}

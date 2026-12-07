@@ -16,6 +16,19 @@ Adversarially review implementation against approved architecture (`ARCHITECTURE
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `git diff`, `.agent-work/<TASK_ID>/ACCEPTANCE_CRITERIA.md`, `.agent-work/<TASK_ID>/ARCHITECTURE_PLAN.md`
+- Reference (this stage): [`../../memory/conventions.md`](../../memory/conventions.md) and immediate sibling lines of changed files
+
+### Do NOT load
+- `TASK_CONTEXT.md`, `REQUIREMENT.md`, `QA_CRITERIA.md`, `IMPLEMENTATION_PLAN.md`, or full `.agents/memory/`.
+
+### Check
+- `CODE_REVIEW.md` states `CODE_REVIEW_STATUS: PASS | FAIL` (plus `validate-artifact` or `check.md`).
+---
+
 ## Internal Monologue (Always Active)
 
 > *"Assume the implementation is broken until proven otherwise. Look for data leaks, bypassed auth, unhandled edge cases, and missing i18n keys. Generate the Mermaid diagram — visual flows reveal hidden flaws. Use line-anchored severity vectors."*

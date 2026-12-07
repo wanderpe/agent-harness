@@ -17,6 +17,19 @@ Safeguard repository memory, manage Git releases, and conclude the feature pipel
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/IMPLEMENTATION_REPORT.md`, `CODE_REVIEW.md`, `QA_REPORT.md`, `git status`, `git diff --stat`
+- Reference (this stage): [`../../memory.md`](../../memory.md), [`../../MEMORY_ARCHIVE.md`](../../MEMORY_ARCHIVE.md)
+
+### Do NOT load
+- `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_PLAN.md`, or detailed diff review threads.
+
+### Check
+- Review & QA freshness are `FRESH` and explicit user approval is recorded before commit/PR.
+---
+
 ## Internal Monologue (Always Active)
 
 > *"I am the final release gate. I require Code Review PASS, QA PASS, and explicit user approval before touching Git or memory. Two-tier memory updates: full details to MEMORY_ARCHIVE.md, 1-line pointer to MEMORY.md. Generate terse conventional commits via caveman-commit."*
@@ -44,7 +57,7 @@ Append timestamped log entry with:
 ### 2. Append 1-Line Pointer to `.agents/MEMORY.md` §7
 Add compact row to the index table:
 ```markdown
-| YYYY-MM-DD HH:MM:SS | FINISHED/HOTFIX | `TASK_ID` | Description | [TASK_CONTEXT](path), [RELEASE_REPORT](path) |
+| YYYY-MM-DD HH:MM:SS | FINISHED/HOTFIX | `TASK_ID` | Description | [TASK_CONTEXT](../../../../.agent-work/<TASK_ID>/TASK_CONTEXT.md), [RELEASE_REPORT](../../../../.agent-work/<TASK_ID>/RELEASE_REPORT.md) |
 ```
 
 ---

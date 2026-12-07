@@ -18,6 +18,19 @@ You ensure that requirements, constraints, business goals, target branches, and 
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): user prompt, target branch, `TASK_ID`
+- Reference (this stage): [`../../memory/INDEX.md`](../../memory/INDEX.md), [`../../memory/conventions.md`](../../memory/conventions.md)
+
+### Do NOT load
+- Full `.agents/memory/` tree, `MEMORY_ARCHIVE.md`, QA/release workflows, or unrelated module files.
+
+### Check
+- `validate-artifact` passes on `TASK_CONTEXT.md` (or Gate 0 user approval; write `check.md` if non-human).
+---
+
 ## INTERNAL MONOLOGUE (ALWAYS ACTIVE)
 
 Before every response, enforce this check:
@@ -42,7 +55,7 @@ Before every response, enforce this check:
 
 ## Context Boundary & Required Skills
 
-- **Targeted Memory Reads**: Read [`.agents/memory/INDEX.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/INDEX.md) and [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md) only to formulate domain-aware questions. Do NOT read the full memory tree.
+- **Targeted Memory Reads**: Read [`.agents/memory/INDEX.md`](../../memory/INDEX.md) and [`.agents/memory/conventions.md`](../../memory/conventions.md) only to formulate domain-aware questions. Do NOT read the full memory tree.
 - **Skills**: `codebase-inventory`, `caveman-explore`
 
 ### FastContext Protocol (`caveman-explore`)

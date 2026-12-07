@@ -16,12 +16,12 @@ version: 2.0.0
 
 | Knowledge Area | Grep Tag | File Link | Scope & Purpose | When to Load |
 | :--- | :--- | :--- | :--- | :--- |
-| **System Invariants** | `[TAG:CONVENTIONS]` | [`conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md) | Architectural rules, primary keys, precision, idempotency, multi-tenancy, auth. | Read by Architect, Reviewer, and Implementer on any feature. |
+| **System Invariants** | `[TAG:CONVENTIONS]` | [`conventions.md`](./conventions.md) | Architectural rules, primary keys, precision, idempotency, multi-tenancy, auth. | Read by Architect, Reviewer, and Implementer on any feature. |
 <!-- Master Agent populates discovered domain chunks below -->
 {{#DOMAIN_ROUTING_ROWS}}
-| **Active Service Catalog** | `[TAG:SERVICES]` | [`catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md) | Verified active services and reusable domain logic. | Read when looking for reusable business logic before writing new code. |
-| **Database Schema** | `[TAG:SCHEMA]` | [`catalogs/models-schema.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/models-schema.md) | Clustered database schema (Anchor entities + Compressed lookups). | Read during architecture planning or writing queries/relationships. |
-| **Historical Archive** | `[TAG:ARCHIVE]` | [`MEMORY_ARCHIVE.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY_ARCHIVE.md) | Durable change history and completed feature logs. | Appended by Release Manager. Never auto-loaded during development. |
+| **Active Service Catalog** | `[TAG:SERVICES]` | [`catalogs/services.md`](./catalogs/services.md) | Verified active services and reusable domain logic. | Read when looking for reusable business logic before writing new code. |
+| **Database Schema** | `[TAG:SCHEMA]` | [`catalogs/models-schema.md`](./catalogs/models-schema.md) | Clustered database schema (Anchor entities + Compressed lookups). | Read during architecture planning or writing queries/relationships. |
+| **Historical Archive** | `[TAG:ARCHIVE]` | [`../MEMORY_ARCHIVE.md`](../MEMORY_ARCHIVE.md) | Durable change history and completed feature logs. | Appended by Release Manager. Never auto-loaded during development. |
 
 ---
 

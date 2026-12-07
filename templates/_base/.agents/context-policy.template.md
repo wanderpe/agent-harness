@@ -26,12 +26,12 @@ To prevent global memory bloat while maintaining persistent architecture knowled
 
 | Memory Tier | Location | Scope & Purpose | Access Policy |
 | :--- | :--- | :--- | :--- |
-| **Master Router** | [`.agents/memory/INDEX.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/INDEX.md) (or [`.agents/MEMORY.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY.md)) | Master table of contents, grep tag matrix, domain pointers. | Loaded first (~150 tokens) to determine which chunk to read. |
-| **System Invariants** | [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md) | Architectural rules, primary keys, precision, multi-tenancy, auth. | Read by Architect / Reviewer / Implementer across all tasks. |
+| **Master Router** | [`.agents/memory/INDEX.md`](./memory/INDEX.md) (or [`.agents/memory.md`](./memory.md)) | Master table of contents, grep tag matrix, domain pointers. | Loaded first (~150 tokens) to determine which chunk to read. |
+| **System Invariants** | [`.agents/memory/conventions.md`](./memory/conventions.md) | Architectural rules, primary keys, precision, multi-tenancy, auth. | Read by Architect / Reviewer / Implementer across all tasks. |
 | **Domain Memory Chunks** | `.agents/memory/domains/<domain>.md` | Subsystem architecture per functional domain. | Read **only** when active task touches that specific domain. |
 | **Catalog Chunks** | `.agents/memory/catalogs/<catalog>.md` | Quick lookup for Services and Database Schemas. | Read on demand for method signatures and schema definitions. |
 | **Task Memory** | `.agent-work/<TASK_ID>/` | Ephemeral task context, task packets, plans, review findings, QA matrices. | Owned by active feature pipeline. Read only by agents involved in `<TASK_ID>`. |
-| **History Archive** | [`.agents/MEMORY_ARCHIVE.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY_ARCHIVE.md) | Full-fidelity change history and completed feature logs. | Appended by Release Manager upon user approval. Never auto-loaded during active development. |
+| **History Archive** | [`.agents/MEMORY_ARCHIVE.md`](./MEMORY_ARCHIVE.md) | Full-fidelity change history and completed feature logs. | Appended by Release Manager upon user approval. Never auto-loaded during active development. |
 
 ---
 
@@ -40,23 +40,23 @@ To prevent global memory bloat while maintaining persistent architecture knowled
 Every agent operates within defined context boundaries:
 
 ### Agent 0: Task Context Builder
-* **ALWAYS READ**: User prompt, [`.agents/memory/INDEX.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/INDEX.md), [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md).
+* **ALWAYS READ**: User prompt, [`.agents/memory/INDEX.md`](./memory/INDEX.md), [`.agents/memory/conventions.md`](./memory/conventions.md).
 * **READ WHEN NEEDED**: Relevant domain chunk under `.agents/memory/domains/*.md` if clarifying task scope.
 * **DO NOT READ**: Full memory directory, testing rules, release workflows, full service files.
 
 ### Agent 1: Software Architect
-* **ALWAYS READ**: `TASK_CONTEXT.md` / `TASK_PACKET.md`, target domain chunk under `.agents/memory/domains/*.md`, [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md).
-* **READ WHEN NEEDED**: [`.agents/memory/catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md), [`.agents/memory/catalogs/models-schema.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/models-schema.md), sibling classes for pattern matching.
+* **ALWAYS READ**: `TASK_CONTEXT.md` / `TASK_PACKET.md`, target domain chunk under `.agents/memory/domains/*.md`, [`.agents/memory/conventions.md`](./memory/conventions.md).
+* **READ WHEN NEEDED**: [`.agents/memory/catalogs/services.md`](./memory/catalogs/services.md), [`.agents/memory/catalogs/models-schema.md`](./memory/catalogs/models-schema.md), sibling classes for pattern matching.
 * **DO NOT READ**: `MEMORY_ARCHIVE.md`, unrelated domain chunks, QA/Release workflows.
 
 ### Agent 2: Implementation Engineer
 * **ALWAYS READ**: `TASK_PACKET.md`, `ARCHITECTURE_PLAN.md`, `IMPLEMENTATION_TASKS.md`, `ACCEPTANCE_CRITERIA.md`.
-* **READ WHEN NEEDED**: Exact files to modify, sibling classes, [`.agents/memory/catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md) for utility lookup.
+* **READ WHEN NEEDED**: Exact files to modify, sibling classes, [`.agents/memory/catalogs/services.md`](./memory/catalogs/services.md) for utility lookup.
 * **DO NOT READ**: `TASK_CONTEXT.md` (distilled in plan), unrelated domain chunks, full memory tree.
 
 ### Agent 3: Code Reviewer (Diff-Centric)
 * **ALWAYS READ**: `git diff`, `ACCEPTANCE_CRITERIA.md`, `ARCHITECTURE_PLAN.md` (§Security & §Reused Components).
-* **READ WHEN NEEDED**: [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md), immediate sibling lines of changed files.
+* **READ WHEN NEEDED**: [`.agents/memory/conventions.md`](./memory/conventions.md), immediate sibling lines of changed files.
 * **DO NOT READ**: `TASK_CONTEXT.md`, `REQUIREMENT.md`, `QA_CRITERIA.md`, `IMPLEMENTATION_PLAN.md`, domain chunks.
 
 ### Agent 4: QA Validator
@@ -65,7 +65,7 @@ Every agent operates within defined context boundaries:
 * **DO NOT READ**: Full architecture discussions, `TASK_CONTEXT.md`, memory chunks, unit tests of untouched domains.
 
 ### Agent 5: Release Manager
-* **ALWAYS READ**: `IMPLEMENTATION_REPORT.md` (file list), `CODE_REVIEW.md` (verdict), `QA_REPORT.md` (verdict), [`.agents/MEMORY.md`](file:///{{WORKSPACE_ROOT}}/.agents/MEMORY.md) (recent change index).
+* **ALWAYS READ**: `IMPLEMENTATION_REPORT.md` (file list), `CODE_REVIEW.md` (verdict), `QA_REPORT.md` (verdict), [`.agents/memory.md`](./memory.md) (recent change index).
 * **READ WHEN NEEDED**: `git status`, `git diff --stat`, `TASK_CONTEXT.md` / `REQUIREMENT.md` / `HOTFIX_CONTEXT.md` (on-demand ONLY for generating `JEV_TRAINING.json` T0 evidence).
 * **DO NOT READ**: Full architecture documents, test plans, detailed review diff discussions.
 

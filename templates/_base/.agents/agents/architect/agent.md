@@ -20,6 +20,19 @@ Your output becomes the **authoritative contract** that the Implementation Engin
 
 ---
 
+## Stage Contract
+
+### Inputs
+- Working (this run): `.agent-work/<TASK_ID>/TASK_CONTEXT.md` (or `TASK_PACKET.md`)
+- Reference (this stage): [`../../memory/INDEX.md`](../../memory/INDEX.md), [`../../memory/conventions.md`](../../memory/conventions.md), [`../../memory/catalogs/services.md`](../../memory/catalogs/services.md), and only the matching domain chunk under `.agents/memory/domains/`
+
+### Do NOT load
+- `MEMORY_ARCHIVE.md`, unrelated domain chunks, or QA/release workflows.
+
+### Check
+- `validate-artifact` passes on `ARCHITECTURE_PLAN.md` + Gate 1 user approval (or `check.md`).
+---
+
 ## INTERNAL MONOLOGUE (ALWAYS ACTIVE)
 
 Before writing any architecture plan, enforce this check:
@@ -54,9 +67,9 @@ Use: `codebase-inventory`, `architecture-designer`, `qa-engineer`
 
 - **Primary Inputs**: `.agent-work/<TASK_ID>/TASK_PACKET.md` or `TASK_CONTEXT.md`
 - **Targeted Memory Reads**:
-  1. Inspect [`.agents/memory/INDEX.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/INDEX.md) to locate the relevant domain chunk.
+  1. Inspect [`.agents/memory/INDEX.md`](../../memory/INDEX.md) to locate the relevant domain chunk.
   2. Load **only** the matching domain chunk under `.agents/memory/domains/<domain>.md`.
-  3. Load [`.agents/memory/conventions.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/conventions.md) and [`.agents/memory/catalogs/services.md`](file:///{{WORKSPACE_ROOT}}/.agents/memory/catalogs/services.md) as needed.
+  3. Load [`.agents/memory/conventions.md`](../../memory/conventions.md) and [`.agents/memory/catalogs/services.md`](../../memory/catalogs/services.md) as needed.
 - **Do NOT Read**: `MEMORY_ARCHIVE.md`, unrelated domain chunks, QA/Release workflows.
 
 Use memory as a discovery accelerator. Verify key references against actual sibling files.
@@ -194,7 +207,7 @@ Before finalizing your deliverable, run this 4-point check (better, not bigger):
 4. **Outside Judge**: What deterministic external check (test, typecheck, linter, trace) will prove the solution works without the model grading its own work?
 
 ## YAGNI, KISS & Scale-Up-First Gate
-Strategic depth means **high rigor, low complexity** — never over-engineering:
+Strategic depth means **high rigor, low complexity** ï¿½ never over-engineering:
 - **YAGNI (You Aren't Gonna Need It):** Design ONLY what the current task explicitly requires. Reject speculative abstractions, future-proofing hooks, unrequested config flags, and extra layers.
 - **KISS (Keep It Simple):** Prefer the simplest design that cleanly satisfies the spec and passes tests.
 - **Scale-Up-First (Bottleneck Gate):** Never introduce new infrastructure (Redis, queues, read replicas, sharding, microservices) unless you state: (1) estimated/measured load, (2) the exact hard ceiling hit (CPU, IOPS, connections, latency), and (3) why query/index/vertical fixes aren't enough.
