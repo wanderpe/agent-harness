@@ -215,6 +215,19 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
         assert.match(md, /### Inputs/, `${stack}/${role} missing ### Inputs`);
         assert.match(md, /### Do NOT load/, `${stack}/${role} missing ### Do NOT load`);
         assert.match(md, /### Check/, `${stack}/${role} missing ### Check`);
+        assert.ok(!/\{\{[A-Z0-9_/#]+\}\}|\{\{#IF [^}]+\}\}/.test(md), `${stack}/${role}/agent.md has unreplaced placeholder`);
+      }
+
+      for (const rel of [
+        'AGENTS.md',
+        '.agents/memory/INDEX.md',
+        '.agents/memory/conventions.md',
+        '.agents/memory.md',
+        '.agents/rules/codebase-standards.md',
+        '.agents/rules/test-rules.md',
+      ]) {
+        const content = fs.readFileSync(path.join(dir, rel), 'utf8');
+        assert.ok(!/\{\{[A-Z0-9_/#]+\}\}|\{\{#IF [^}]+\}\}/.test(content), `${stack}/${rel} has unreplaced placeholder`);
       }
 
       const docRes = runCli(['doctor'], dir);

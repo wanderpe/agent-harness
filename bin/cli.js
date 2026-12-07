@@ -61,7 +61,198 @@ const STACKS = {
   }
 };
 
-function copyRecursiveSync(src, dest, replacements = {}, options = {}) {
+function buildTemplateContext(targetDir, projectName, stack) {
+  const slug = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
+  const isoNow = new Date().toISOString();
+
+  const stackDefaults = {
+    nextjs: {
+      PRIMARY_STACK: 'TypeScript / Node.js (Next.js App Router)',
+      PRIMARY_LANGUAGE: 'TypeScript',
+      FRAMEWORK: 'Next.js (App Router)',
+      DATABASE_CACHE: 'Configure in .agents/memory/conventions.md',
+      AUTH_SYSTEM: 'Configure in .agents/memory/conventions.md',
+      AUTH_MECHANISM: 'session / role-based auth',
+      TESTING_FRAMEWORK: 'Playwright / Vitest / Node test runner',
+      CORE_DOMAIN_DIR: 'lib/ / src/',
+      SERVICES_DIR: 'services/ / actions/',
+      SERVICE_DIR: 'services/',
+      API_DIR: 'app/api/',
+      CONTROLLER_DIR: 'app/api/',
+      MODELS_DIR: 'models/ / prisma/',
+      MODEL_DIR: 'models/',
+      TEST_COMMAND: 'npm test',
+      TEST_RUNNER_COMMAND: 'npm test',
+      TEST_RUN_SINGLE_COMMAND: 'npx vitest run <path>',
+      TEST_FRAMEWORK: 'Vitest / Playwright',
+      LINT_COMMAND: 'npm run lint',
+      BUILD_COMMAND: 'npm run build',
+      ORM_OR_DATA_LAYER: 'Prisma / Drizzle',
+      AVAILABLE_FACTORIES: 'test fixtures/factories',
+    },
+    laravel: {
+      PRIMARY_STACK: 'PHP 8.3 / Laravel',
+      PRIMARY_LANGUAGE: 'PHP',
+      FRAMEWORK: 'Laravel',
+      DATABASE_CACHE: 'MySQL / PostgreSQL + Redis',
+      AUTH_SYSTEM: 'Sanctum / Passport / Policies',
+      AUTH_MECHANISM: 'policies, gates, and role middleware',
+      TESTING_FRAMEWORK: 'PHPUnit / Pest (`php artisan test`)',
+      CORE_DOMAIN_DIR: 'app/Domain/',
+      SERVICES_DIR: 'app/Services/',
+      SERVICE_DIR: 'app/Services/',
+      API_DIR: 'app/Http/Controllers/',
+      CONTROLLER_DIR: 'app/Http/Controllers/',
+      MODELS_DIR: 'app/Models/',
+      MODEL_DIR: 'app/Models/',
+      TEST_COMMAND: 'php artisan test',
+      TEST_RUNNER_COMMAND: 'php artisan test',
+      TEST_RUN_SINGLE_COMMAND: 'php artisan test <path>',
+      TEST_FRAMEWORK: 'PHPUnit / Pest',
+      LINT_COMMAND: './vendor/bin/pint --test',
+      BUILD_COMMAND: 'npm run build',
+      ORM_OR_DATA_LAYER: 'Eloquent ORM',
+      AVAILABLE_FACTORIES: 'database/factories/',
+    },
+    'node-typescript': {
+      PRIMARY_STACK: 'TypeScript / Node.js',
+      PRIMARY_LANGUAGE: 'TypeScript',
+      FRAMEWORK: 'Node.js / Express / Fastify / NestJS',
+      DATABASE_CACHE: 'PostgreSQL / Redis',
+      AUTH_SYSTEM: 'JWT / Session / RBAC',
+      AUTH_MECHANISM: 'middleware guards and RBAC',
+      TESTING_FRAMEWORK: 'Vitest / Node test runner',
+      CORE_DOMAIN_DIR: 'src/domain/',
+      SERVICES_DIR: 'src/services/',
+      SERVICE_DIR: 'src/services/',
+      API_DIR: 'src/routes/ / src/controllers/',
+      CONTROLLER_DIR: 'src/controllers/',
+      MODELS_DIR: 'src/models/',
+      MODEL_DIR: 'src/models/',
+      TEST_COMMAND: 'npm test',
+      TEST_RUNNER_COMMAND: 'npm test',
+      TEST_RUN_SINGLE_COMMAND: 'npx vitest run <path>',
+      TEST_FRAMEWORK: 'Vitest',
+      LINT_COMMAND: 'npx tsc --noEmit && npm run lint',
+      BUILD_COMMAND: 'npm run build',
+      ORM_OR_DATA_LAYER: 'Prisma / Drizzle / TypeORM',
+      AVAILABLE_FACTORIES: 'tests/fixtures/',
+    },
+    'python-fastapi': {
+      PRIMARY_STACK: 'Python 3.11+ / FastAPI',
+      PRIMARY_LANGUAGE: 'Python',
+      FRAMEWORK: 'FastAPI + Pydantic v2',
+      DATABASE_CACHE: 'PostgreSQL + SQLAlchemy 2.0',
+      AUTH_SYSTEM: 'OAuth2 / JWT dependencies',
+      AUTH_MECHANISM: 'FastAPI security dependencies',
+      TESTING_FRAMEWORK: 'pytest',
+      CORE_DOMAIN_DIR: 'app/domain/',
+      SERVICES_DIR: 'app/services/',
+      SERVICE_DIR: 'app/services/',
+      API_DIR: 'app/api/',
+      CONTROLLER_DIR: 'app/api/',
+      MODELS_DIR: 'app/models/',
+      MODEL_DIR: 'app/models/',
+      TEST_COMMAND: 'pytest',
+      TEST_RUNNER_COMMAND: 'pytest',
+      TEST_RUN_SINGLE_COMMAND: 'pytest <path>',
+      TEST_FRAMEWORK: 'pytest',
+      LINT_COMMAND: 'ruff check .',
+      BUILD_COMMAND: 'python -m compileall app',
+      ORM_OR_DATA_LAYER: 'SQLAlchemy 2.0 async',
+      AVAILABLE_FACTORIES: 'tests/conftest.py',
+    },
+    'base-only': {
+      PRIMARY_STACK: 'Detect from repository (update in AGENTS.md)',
+      PRIMARY_LANGUAGE: 'Primary language',
+      FRAMEWORK: 'Project framework',
+      DATABASE_CACHE: 'Database / cache (update if applicable)',
+      AUTH_SYSTEM: 'Project auth / permissions',
+      AUTH_MECHANISM: 'existing project auth and permission checks',
+      TESTING_FRAMEWORK: 'Project test suite',
+      CORE_DOMAIN_DIR: 'src/',
+      SERVICES_DIR: 'src/services/ (or lib/)',
+      SERVICE_DIR: 'src/services/',
+      API_DIR: 'src/routes/ (or app/)',
+      CONTROLLER_DIR: 'src/controllers/',
+      MODELS_DIR: 'src/models/',
+      MODEL_DIR: 'src/models/',
+      TEST_COMMAND: 'npm test',
+      TEST_RUNNER_COMMAND: 'npm test',
+      TEST_RUN_SINGLE_COMMAND: 'run targeted test file',
+      TEST_FRAMEWORK: 'Project test runner',
+      LINT_COMMAND: 'npm run lint',
+      BUILD_COMMAND: 'npm run build',
+      ORM_OR_DATA_LAYER: 'Project data layer',
+      AVAILABLE_FACTORIES: 'project test fixtures',
+    },
+  };
+
+  const d = stackDefaults[stack] || stackDefaults['base-only'];
+  const flags = {
+    HAS_TENANCY: false,
+    IS_OOP: stack === 'laravel',
+    HAS_QUEUES: stack === 'laravel',
+  };
+
+  const wrappedStack = Object.fromEntries(
+    Object.entries(d).map(([k, v]) => [`{{${k}}}`, v])
+  );
+
+  const replacements = {
+    '{{PROJECT_NAME}}': projectName,
+    '{{PROJECT_SLUG}}': slug,
+    '{{WORKSPACE_ROOT}}': targetDir.replace(/\\/g, '/'),
+    '{{ISO_TIMESTAMP}}': isoNow,
+    '{{TARGET_BRANCHES}}': 'main, dev',
+    '{{PRIMARY_KEY_STRATEGY}}': 'Match existing repository primary key strategy',
+    '{{MONEY_PRECISION_RULE}}': 'Avoid raw floating-point arithmetic for currency; use integer cents or fixed rounding',
+    '{{TRANSACTION_RULE}}': 'Wrap multi-step state mutations in atomic transactions',
+    '{{LAYERING_RULE}}': 'Keep transport/UI thin and isolate domain logic in services/lib',
+    '{{TENANCY_MODEL}}': 'tenant / organization scope',
+    '{{TENANCY_RULE}}': 'Enforce tenant isolation on every query and mutation',
+    '{{TEST_INVARIANTS}}': 'Test happy paths, boundary/malformed inputs, and regression guards',
+    ...wrappedStack,
+  };
+
+  return { replacements, flags };
+}
+
+function renderTemplate(content, context, destFile) {
+  const normalized = destFile.replace(/\\/g, '/');
+  // Blank per-task form templates under .agents/templates/ intentionally keep runtime {{TASK_ID}}
+  if (normalized.includes('/.agents/templates/')) {
+    return content
+      .split('{{PROJECT_NAME}}').join(context.replacements['{{PROJECT_NAME}}'] || '')
+      .split('{{WORKSPACE_ROOT}}').join(context.replacements['{{WORKSPACE_ROOT}}'] || '');
+  }
+
+  let out = content;
+  // Evaluate {{#IF FLAG}}...{{/IF}}
+  out = out.replace(/\{\{#IF ([A-Z0-9_]+)\}\}([\s\S]*?)\{\{\/IF\}\}/g, (_, flag, body) => {
+    return context.flags[flag] ? body.trim() : '';
+  });
+
+  // Clean empty Mustache section blocks in starter catalogs/domain chunks
+  out = out.replace(/\{\{#(DOMAIN_SERVICES|DOMAIN_MODELS|DOMAIN_SERVICE_ROWS|DOMAIN_MODEL_ROWS|DOMAIN_INVARIANTS|DISCOVERED_SERVICES_BY_DOMAIN|DISCOVERED_MODEL_CLUSTERS)\}\}[\s\S]*?\{\{\/\1\}\}/g, '');
+
+  // Strip standalone empty-row markers
+  out = out.replace(/^[ \t]*\{\{#(DOMAIN_ROUTING_ROWS|DOMAIN_TAG_LIST|ROUTER_DOMAIN_ROWS|RECENT_CHANGE_ROWS|EXTRA_CONVENTIONS|EXTRA_DOMAIN_SECTIONS)\}\}[ \t]*\r?\n?/gm, '');
+
+  // Apply scalar replacements
+  for (const [key, value] of Object.entries(context.replacements)) {
+    out = out.split(key).join(value);
+  }
+
+  // Clean remaining starter placeholders in catalog/domain starter templates
+  if (normalized.includes('/.agents/memory/domains/') || normalized.includes('/.agents/memory/catalogs/')) {
+    out = out.replace(/\{\{[A-Z0-9_]+\}\}/g, 'TBD');
+  }
+
+  return out;
+}
+
+function copyRecursiveSync(src, dest, context = { replacements: {}, flags: {} }, options = {}) {
   const { overwrite = true } = options;
   const exists = fs.existsSync(src);
   const stats = exists && fs.statSync(src);
@@ -75,7 +266,7 @@ function copyRecursiveSync(src, dest, replacements = {}, options = {}) {
       copyRecursiveSync(
         path.join(src, childItemName),
         path.join(dest, childItemName),
-        replacements,
+        context,
         options
       );
     });
@@ -99,10 +290,8 @@ function copyRecursiveSync(src, dest, replacements = {}, options = {}) {
     }
 
     if (isText) {
-      let content = fs.readFileSync(src, 'utf8');
-      for (const [key, value] of Object.entries(replacements)) {
-        content = content.split(key).join(value);
-      }
+      const raw = fs.readFileSync(src, 'utf8');
+      const content = renderTemplate(raw, context, destFile);
       fs.writeFileSync(destFile, content, 'utf8');
     } else {
       fs.copyFileSync(src, destFile);
@@ -264,10 +453,7 @@ async function handleInit(args) {
 
   console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${STACKS[chosenStack].name}${c.reset} ${c.gray}(mode: ${standardsMode})${c.reset}`);
 
-  const replacements = {
-    '{{PROJECT_NAME}}': projectName,
-    '{{WORKSPACE_ROOT}}': targetDir.replace(/\\/g, '/'),
-  };
+  const replacements = buildTemplateContext(targetDir, projectName, chosenStack);
 
   // 1. Install Base Harness
   const baseSource = path.join(TEMPLATES_ROOT, '_base', '.agents');
@@ -704,10 +890,7 @@ function handleUpdate(args) {
     console.log(`${c.yellow}→ DRY RUN — no files will be modified.${c.reset}\n`);
   }
 
-  const replacements = {
-    '{{PROJECT_NAME}}': projectName,
-    '{{WORKSPACE_ROOT}}': targetDir.replace(/\\/g, '/'),
-  };
+  const replacements = buildTemplateContext(targetDir, projectName, stack);
 
   const baseAgentsSrc = path.join(TEMPLATES_ROOT, '_base', '.agents');
   const stackAgentsSrc = (STACKS[stack].path && fs.existsSync(path.join(STACKS[stack].path, '.agents')))
