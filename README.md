@@ -166,6 +166,14 @@ Or specify stack, standards mode, and IDE adapters non-interactively:
 npx create-agent-harness --stack nextjs --mode existing --adapters all
 ```
 
+After scaffolding, open your AI coding agent and run:
+
+```text
+Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions.
+```
+
+Answer the onboarding questions so the Master Agent replaces generic stack defaults with your repository's real conventions, canonical file pointers, domain chunks, and verification commands.
+
 ### Supported Stacks (`--stack`)
 - `nextjs` — Next.js (App Router, React, Tailwind, shadcn/ui)
 - `laravel` — Laravel / PHP

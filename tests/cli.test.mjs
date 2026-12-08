@@ -103,8 +103,12 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
 
     const initRes = runCli(['--stack', 'nextjs', '--mode', 'greenfield'], dir);
     assert.equal(initRes.status, 0, initRes.stderr);
+    assert.match(initRes.stdout, /\.agents\/master-agent\.md/);
+    assert.match(initRes.stdout, /onboarding questions/i);
 
     assert.ok(fs.existsSync(path.join(dir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'master-agent.md')));
+    assert.match(fs.readFileSync(path.join(dir, '.agents', 'master-agent.md'), 'utf8'), /## Onboarding Questions/);
     assert.ok(fs.existsSync(path.join(dir, 'CLAUDE.md')));
     assert.ok(fs.existsSync(path.join(dir, '.cursor', 'rules', 'agent-harness.mdc')));
     assert.ok(fs.existsSync(path.join(dir, '.github', 'copilot-instructions.md')));
