@@ -104,7 +104,8 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
     const initRes = runCli(['--stack', 'nextjs', '--mode', 'greenfield'], dir);
     assert.equal(initRes.status, 0, initRes.stderr);
     assert.match(initRes.stdout, /\.agents\/master-agent\.md/);
-    assert.match(initRes.stdout, /onboarding questions/i);
+    assert.match(initRes.stdout, /greenfield onboarding questions/i);
+    assert.ok(!initRes.stdout.includes('scan this codebase'));
 
     assert.ok(fs.existsSync(path.join(dir, 'AGENTS.md')));
     assert.ok(fs.existsSync(path.join(dir, '.agents', 'master-agent.md')));
@@ -171,6 +172,8 @@ test('init (existing laravel) installs Legacy Canonical References and backend l
   try {
     const res = runCli(['--stack', 'laravel', '--mode', 'existing', '--adapters', 'none'], dir);
     assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /scan this codebase/);
+    assert.match(res.stdout, /\.agents\/master-agent\.md/);
 
     assert.ok(!fs.existsSync(path.join(dir, '.agents', 'examples', 'golden-endpoint.php')));
     const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');

@@ -169,10 +169,14 @@ npx create-agent-harness --stack nextjs --mode existing --adapters all
 After scaffolding, open your AI coding agent and run:
 
 ```text
+# On an existing codebase (--mode existing):
 Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions.
+
+# On a fresh greenfield repo (--mode greenfield):
+Read .agents/master-agent.md and ask me the greenfield onboarding questions.
 ```
 
-Answer the onboarding questions so the Master Agent replaces generic stack defaults with your repository's real conventions, canonical file pointers, domain chunks, and verification commands.
+Answer the onboarding questions so the Master Agent confirms your `verify` commands and conventions (and on existing repos, replaces generic stack defaults with your real canonical file pointers and domain chunks).
 
 ### Supported Stacks (`--stack`)
 - `nextjs` — Next.js (App Router, React, Tailwind, shadcn/ui)

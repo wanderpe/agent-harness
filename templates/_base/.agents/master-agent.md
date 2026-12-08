@@ -3,9 +3,9 @@
 Use this guide immediately after `npx create-agent-harness` (or after major structural changes) to scan the codebase, ask the user onboarding questions, and populate the harness with verified repository knowledge.
 
 ## Execution Flow
-1. **Scan the Codebase First:** Inspect directory layout, package/build manifests, entrypoints, services, models/schemas, auth/middleware, and test suites.
-2. **Ask the User Onboarding Questions:** Present your findings and ask the user to confirm or clarify the items below before writing memory files.
-3. **Populate the Harness:** Update `AGENTS.md` (`<= 60` lines), `.agents/config.json` (`verify` commands), `.agents/memory/conventions.md`, `.agents/memory/catalogs/`, `.agents/memory/domains/`, `.agents/memory/INDEX.md`, and `.agents/examples/README.md`.
+1. **Scan the Codebase First (Existing Repos):** Inspect directory layout, package/build manifests, entrypoints, services, models/schemas, auth/middleware, and test suites. *(For greenfield repos with little or no code yet, skip scanning non-existent modules and review `.agents/config.json` + starter `.agents/examples/` instead.)*
+2. **Ask the User Onboarding Questions:** Present any findings and ask the user to confirm or clarify the items below before writing memory files.
+3. **Populate the Harness:** Update `AGENTS.md` (`<= 60` lines), `.agents/config.json` (`verify` commands), `.agents/memory/conventions.md`, `.agents/memory/catalogs/`, `.agents/memory/domains/`, `.agents/memory/INDEX.md`, and `.agents/examples/README.md` (or replace `TBD` domain entries as the project grows on greenfield repos).
 4. **Validate Harness Health:** Run:
    ```bash
    npx create-agent-harness doctor

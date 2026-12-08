@@ -597,18 +597,23 @@ async function handleInit(args) {
     console.log(`  ${c.cyan}.github/copilot-instructions.md${c.reset} - VS Code / GitHub Copilot adapter`);
   }
   console.log(`\n${c.bold}${c.green}✔ Ready across Antigravity, Claude Code, Codex, Cursor, and VS Code Copilot with zero duplication!${c.reset}`);
-  console.log(`\n${c.bold}${c.cyan}🚀 Next Step (Onboard Your Codebase with Master Agent):${c.reset}`);
-  console.log(`  Your harness is scaffolded with stack defaults. To tailor it to your real codebase:`);
-  console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
-  console.log(`     ${c.cyan}"Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions."${c.reset}`);
-  console.log(`  2. Answer the onboarding questions so the Master Agent populates:`);
+  console.log(`\n${c.bold}${c.cyan}🚀 Next Step (Onboard with Master Agent):${c.reset}`);
   if (standardsMode === 'existing') {
+    console.log(`  Your harness is scaffolded with stack defaults. To tailor it to your real codebase:`);
+    console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
+    console.log(`     ${c.cyan}"Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions."${c.reset}`);
+    console.log(`  2. Answer the onboarding questions so the Master Agent populates:`);
     console.log(`     • ${c.cyan}.agents/examples/README.md${c.reset} (pointers to your real canonical files)`);
+    console.log(`     • ${c.cyan}.agents/memory/conventions.md${c.reset}, ${c.cyan}domains/${c.reset}, ${c.cyan}catalogs/${c.reset}, and ${c.cyan}INDEX.md${c.reset}`);
+    console.log(`     • ${c.cyan}AGENTS.md${c.reset} & ${c.cyan}.agents/config.json${c.reset} verify commands`);
   } else {
-    console.log(`     • ${c.cyan}.agents/examples/${c.reset} (your preferred starter examples & patterns)`);
+    console.log(`  Your greenfield harness is scaffolded with starter examples. To lock in your project setup:`);
+    console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
+    console.log(`     ${c.cyan}"Read .agents/master-agent.md and ask me the greenfield onboarding questions."${c.reset}`);
+    console.log(`  2. Answer the onboarding questions so the Master Agent confirms:`);
+    console.log(`     • ${c.cyan}AGENTS.md${c.reset}, ${c.cyan}.agents/memory/conventions.md${c.reset}, and starter ${c.cyan}.agents/examples/${c.reset}`);
+    console.log(`     • ${c.cyan}.agents/config.json${c.reset} verify commands (and replaces ${c.cyan}TBD${c.reset} domain entries as you build)`);
   }
-  console.log(`     • ${c.cyan}.agents/memory/conventions.md${c.reset}, ${c.cyan}domains/${c.reset}, ${c.cyan}catalogs/${c.reset}, and ${c.cyan}INDEX.md${c.reset}`);
-  console.log(`     • ${c.cyan}AGENTS.md${c.reset} & ${c.cyan}.agents/config.json${c.reset} verify commands`);
 
   // 6. Prerequisite Check for Live QA Loops (Playwright / Postman / Newman)
   const warnings = [];
