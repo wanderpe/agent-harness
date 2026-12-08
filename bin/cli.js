@@ -650,6 +650,50 @@ async function handleInit(args) {
       console.log(`\n${c.yellow}⚠ Git Hygiene:${c.reset} Add ${c.cyan}.agent-work/${c.reset} to your ${c.cyan}.gitignore${c.reset} so scratch state & QA logs aren't committed to PRs.`);
     }
   }
+
+  // 8. Optional Master Agent Auto-Launch (only for terminal CLIs: claude / codex)
+  const launchIdx = args.indexOf('--launch');
+  const wantLaunch = launchIdx !== -1;
+  const requestedAgent = (wantLaunch && args[launchIdx + 1] && !args[launchIdx + 1].startsWith('-'))
+    ? args[launchIdx + 1].toLowerCase()
+    : null;
+  const cliAgents = ['claude', 'codex'].filter(cmd => hasCommand(cmd));
+  const onboardingPrompt = standardsMode === 'existing'
+    ? 'Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions.'
+    : 'Read .agents/master-agent.md and ask me the greenfield onboarding questions.';
+
+  let launchTarget = null;
+  if (wantLaunch) {
+    if (requestedAgent) {
+      if (['claude', 'codex'].includes(requestedAgent) && hasCommand(requestedAgent)) {
+        launchTarget = requestedAgent;
+      } else {
+        console.log(`\n${c.yellow}⚠ --launch ${requestedAgent}:${c.reset} '${requestedAgent}' CLI not found on PATH. Open your AI IDE and paste the onboarding prompt above.`);
+      }
+    } else if (cliAgents.length > 0) {
+      launchTarget = cliAgents[0];
+    } else {
+      console.log(`\n${c.yellow}⚠ --launch:${c.reset} Neither 'claude' nor 'codex' CLI was found on PATH. Open your AI IDE and paste the onboarding prompt above.`);
+    }
+  } else if (process.stdin.isTTY && stackFlagIndex === -1 && cliAgents.length > 0) {
+    const ans = await promptQuestion(`\nLaunch ${c.cyan}${cliAgents[0]}${c.reset} now for Master Agent onboarding? [y/N]: `);
+    if (/^y(es)?$/i.test(ans)) {
+      launchTarget = cliAgents[0];
+    }
+  }
+
+  if (launchTarget) {
+    console.log(`\n${c.blue}→ Launching ${launchTarget} for Master Agent onboarding...${c.reset}\n`);
+    const launchRes = spawnSync(launchTarget, [onboardingPrompt], {
+      cwd: targetDir,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (launchRes.error || launchRes.status !== 0) {
+      console.log(`\n${c.yellow}⚠ ${launchTarget} exited early.${c.reset} You can run onboarding anytime by pasting:\n  ${c.cyan}"${onboardingPrompt}"${c.reset}`);
+    }
+  }
+
   console.log('');
 }
 
@@ -1148,6 +1192,7 @@ ${c.bold}COMMANDS:${c.reset}
                         • all (Claude Code + Cursor + VS Code Copilot + native AGENTS.md)
                         • claude,cursor,copilot (comma-separated subset)
                         • none (AGENTS.md + .agents/ only)
+  ${c.green}init --launch [cli]${c.reset}   Auto-launch claude or codex CLI after init for onboarding
   ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links & QA prereqs
   ${c.green}verify${c.reset}                Run deterministic Outside Judge checks from .agents/config.json
   ${c.green}update${c.reset}                Safely refresh agents/skills/scripts without touching memory/rules

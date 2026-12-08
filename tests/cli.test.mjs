@@ -312,3 +312,54 @@ test('deadweight regression: zero identical overlay duplicates, stale internal r
     cleanupTempDir(dir);
   }
 });
+
+test('init --launch handles missing CLI gracefully and passes mode-specific prompt to claude/codex', () => {
+  const dir = makeTempDir('launch');
+  const binDir = makeTempDir('launch-bin');
+  try {
+    // 1. Missing CLI on PATH -> warns cleanly and exits 0
+    const noCliEnv = { ...process.env, PATH: path.dirname(process.execPath) };
+    const missRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'existing', '--adapters', 'none', '--launch', 'codex'], {
+      cwd: dir,
+      env: noCliEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(missRes.status, 0, missRes.stderr);
+    assert.match(missRes.stdout, /--launch codex.*not found on PATH/);
+
+    // 2. Mock claude & codex scripts on PATH
+    const claudeLog = path.join(binDir, 'claude.log');
+    const codexLog = path.join(binDir, 'codex.log');
+    const claudeBin = path.join(binDir, 'claude');
+    const codexBin = path.join(binDir, 'codex');
+
+    fs.writeFileSync(claudeBin, `#!/bin/sh\necho "$1" > "${claudeLog}"\n`);
+    fs.writeFileSync(codexBin, `#!/bin/sh\necho "$1" > "${codexLog}"\nexit 1\n`);
+    fs.chmodSync(claudeBin, 0o755);
+    fs.chmodSync(codexBin, 0o755);
+
+    const mockEnv = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+
+    // Default --launch picks claude with existing prompt
+    const exRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'existing', '--adapters', 'none', '--launch'], {
+      cwd: dir,
+      env: mockEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(exRes.status, 0, exRes.stderr);
+    assert.match(fs.readFileSync(claudeLog, 'utf8'), /scan this codebase, and ask me the onboarding questions/);
+
+    // --launch codex with greenfield + non-zero exit falls back cleanly
+    const gfRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'greenfield', '--adapters', 'none', '--launch', 'codex'], {
+      cwd: dir,
+      env: mockEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(gfRes.status, 0, gfRes.stderr);
+    assert.match(fs.readFileSync(codexLog, 'utf8'), /ask me the greenfield onboarding questions/);
+    assert.match(gfRes.stdout, /codex exited early/);
+  } finally {
+    cleanupTempDir(dir);
+    cleanupTempDir(binDir);
+  }
+});
