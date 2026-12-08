@@ -559,6 +559,7 @@ async function handleInit(args) {
     version: PKG_VERSION,
     stack: chosenStack,
     standardsMode,
+    onboarded: false,
     adapters: installedAdapters,
     verify: detectedVerify,
     guardrails: {
@@ -578,7 +579,7 @@ async function handleInit(args) {
   };
   fs.writeFileSync(path.join(targetAgentsDir, 'config.json'), JSON.stringify(config, null, 2), 'utf8');
 
-  console.log(`\n${c.bold}${c.green}✔ Successfully scaffolded agent harness!${c.reset}\n`);
+  console.log(`\n${c.bold}${c.green}✔ Step 1 of 2 complete: Agent harness files scaffolded!${c.reset}\n`);
   console.log(`Summary of deployed assets:`);
   console.log(`  ${c.cyan}.agents/agents/${c.reset}              - 6 core role definitions`);
   console.log(`  ${c.cyan}.agents/memory/${c.reset}              - Tiered memory & system conventions`);
@@ -597,13 +598,22 @@ async function handleInit(args) {
     console.log(`  ${c.cyan}.github/copilot-instructions.md${c.reset} - VS Code / GitHub Copilot adapter`);
   }
   console.log(`\n${c.bold}${c.green}✔ Ready across Antigravity, Claude Code, Codex, Cursor, and VS Code Copilot with zero duplication!${c.reset}`);
-  console.log(`\n${c.bold}${c.cyan}👀 Next Step (Review Your Standards):${c.reset}`);
+  console.log(`\n${c.bold}${c.yellow}🔒 Step 2 of 2 (Required — Complete Setup with Master Agent):${c.reset}`);
   if (standardsMode === 'existing') {
-    console.log(`  Please review ${c.cyan}.agents/examples/README.md${c.reset} (add direct pointers to your real canonical files)`);
-    console.log(`  and ${c.cyan}.agents/memory/conventions.md${c.reset}, and adjust any standards as needed.`);
+    console.log(`  Your harness is only half-configured until Master Agent scans your repo.`);
+    console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
+    console.log(`     ${c.cyan}"Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions."${c.reset}`);
+    console.log(`  2. Answer the onboarding questions so the Master Agent populates:`);
+    console.log(`     • ${c.cyan}.agents/examples/README.md${c.reset} (pointers to your real canonical files)`);
+    console.log(`     • ${c.cyan}.agents/memory/conventions.md${c.reset}, ${c.cyan}domains/${c.reset}, ${c.cyan}catalogs/${c.reset}, and ${c.cyan}INDEX.md${c.reset}`);
+    console.log(`     • ${c.cyan}AGENTS.md${c.reset} & ${c.cyan}.agents/config.json${c.reset} (${c.cyan}verify${c.reset} commands + ${c.cyan}"onboarded": true${c.reset})`);
   } else {
-    console.log(`  Please review the starter examples in ${c.cyan}.agents/examples/${c.reset} and ${c.cyan}.agents/memory/conventions.md${c.reset},`);
-    console.log(`  and adjust any standards to match your team's preferences.`);
+    console.log(`  Your greenfield harness is scaffolded with starter defaults. Finish setup now:`);
+    console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
+    console.log(`     ${c.cyan}"Read .agents/master-agent.md and ask me the greenfield onboarding questions."${c.reset}`);
+    console.log(`  2. Answer the onboarding questions so the Master Agent confirms:`);
+    console.log(`     • ${c.cyan}AGENTS.md${c.reset}, ${c.cyan}.agents/memory/conventions.md${c.reset}, and starter ${c.cyan}.agents/examples/${c.reset}`);
+    console.log(`     • ${c.cyan}.agents/config.json${c.reset} (${c.cyan}verify${c.reset} commands + ${c.cyan}"onboarded": true${c.reset}, replacing ${c.cyan}TBD${c.reset} domains as you build)`);
   }
 
   // 6. Prerequisite Check for Live QA Loops (Playwright / Postman / Newman)
@@ -641,6 +651,50 @@ async function handleInit(args) {
       console.log(`\n${c.yellow}⚠ Git Hygiene:${c.reset} Add ${c.cyan}.agent-work/${c.reset} to your ${c.cyan}.gitignore${c.reset} so scratch state & QA logs aren't committed to PRs.`);
     }
   }
+
+  // 8. Optional Master Agent Auto-Launch (only for terminal CLIs: claude / codex)
+  const launchIdx = args.indexOf('--launch');
+  const wantLaunch = launchIdx !== -1;
+  const requestedAgent = (wantLaunch && args[launchIdx + 1] && !args[launchIdx + 1].startsWith('-'))
+    ? args[launchIdx + 1].toLowerCase()
+    : null;
+  const cliAgents = ['claude', 'codex'].filter(cmd => hasCommand(cmd));
+  const onboardingPrompt = standardsMode === 'existing'
+    ? 'Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions.'
+    : 'Read .agents/master-agent.md and ask me the greenfield onboarding questions.';
+
+  let launchTarget = null;
+  if (wantLaunch) {
+    if (requestedAgent) {
+      if (['claude', 'codex'].includes(requestedAgent) && hasCommand(requestedAgent)) {
+        launchTarget = requestedAgent;
+      } else {
+        console.log(`\n${c.yellow}⚠ --launch ${requestedAgent}:${c.reset} '${requestedAgent}' CLI not found on PATH. Open your AI IDE and paste the onboarding prompt above.`);
+      }
+    } else if (cliAgents.length > 0) {
+      launchTarget = cliAgents[0];
+    } else {
+      console.log(`\n${c.yellow}⚠ --launch:${c.reset} Neither 'claude' nor 'codex' CLI was found on PATH. Open your AI IDE and paste the onboarding prompt above.`);
+    }
+  } else if (process.stdin.isTTY && stackFlagIndex === -1 && cliAgents.length > 0) {
+    const ans = await promptQuestion(`\nLaunch ${c.cyan}${cliAgents[0]}${c.reset} now for Master Agent onboarding? [y/N]: `);
+    if (/^y(es)?$/i.test(ans)) {
+      launchTarget = cliAgents[0];
+    }
+  }
+
+  if (launchTarget) {
+    console.log(`\n${c.blue}→ Launching ${launchTarget} for Master Agent onboarding...${c.reset}\n`);
+    const launchRes = spawnSync(launchTarget, [onboardingPrompt], {
+      cwd: targetDir,
+      stdio: 'inherit',
+      shell: process.platform === 'win32',
+    });
+    if (launchRes.error || launchRes.status !== 0) {
+      console.log(`\n${c.yellow}⚠ ${launchTarget} exited early.${c.reset} You can run onboarding anytime by pasting:\n  ${c.cyan}"${onboardingPrompt}"${c.reset}`);
+    }
+  }
+
   console.log('');
 }
 
@@ -720,6 +774,9 @@ function handleDoctor() {
         warn(`Installed version: v${ver} (latest: v${PKG_VERSION}) — run ${c.cyan}npx create-agent-harness update${c.reset}`);
       } else {
         pass(`Version v${ver} (up to date) | Stack: ${config.stack || 'unknown'}`);
+      }
+      if (config.onboarded === false) {
+        warn(`Step 2 onboarding not completed — run ${c.cyan}.agents/master-agent.md${c.reset} in your AI agent`);
       }
     } catch (e) {
       fail(`.agents/config.json is invalid JSON`);
@@ -1139,6 +1196,7 @@ ${c.bold}COMMANDS:${c.reset}
                         • all (Claude Code + Cursor + VS Code Copilot + native AGENTS.md)
                         • claude,cursor,copilot (comma-separated subset)
                         • none (AGENTS.md + .agents/ only)
+  ${c.green}init --launch [cli]${c.reset}   Auto-launch claude or codex CLI after init for onboarding
   ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links & QA prereqs
   ${c.green}verify${c.reset}                Run deterministic Outside Judge checks from .agents/config.json
   ${c.green}update${c.reset}                Safely refresh agents/skills/scripts without touching memory/rules

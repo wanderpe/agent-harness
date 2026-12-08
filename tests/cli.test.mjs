@@ -103,8 +103,15 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
 
     const initRes = runCli(['--stack', 'nextjs', '--mode', 'greenfield'], dir);
     assert.equal(initRes.status, 0, initRes.stderr);
+    assert.match(initRes.stdout, /Step 1 of 2 complete/);
+    assert.match(initRes.stdout, /Step 2 of 2 \(Required/);
+    assert.match(initRes.stdout, /\.agents\/master-agent\.md/);
+    assert.match(initRes.stdout, /greenfield onboarding questions/i);
+    assert.ok(!initRes.stdout.includes('scan this codebase'));
 
     assert.ok(fs.existsSync(path.join(dir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'master-agent.md')));
+    assert.match(fs.readFileSync(path.join(dir, '.agents', 'master-agent.md'), 'utf8'), /## Onboarding Questions/);
     assert.ok(fs.existsSync(path.join(dir, 'CLAUDE.md')));
     assert.ok(fs.existsSync(path.join(dir, '.cursor', 'rules', 'agent-harness.mdc')));
     assert.ok(fs.existsSync(path.join(dir, '.github', 'copilot-instructions.md')));
@@ -116,11 +123,13 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     assert.equal(cfg.version, PKG.version);
     assert.equal(cfg.standardsMode, 'greenfield');
+    assert.equal(cfg.onboarded, false);
     assert.ok(Array.isArray(cfg.guardrails?.protectedPaths));
 
-    // Doctor passes Smart Zone & .gitignore checks
+    // Doctor passes Smart Zone & .gitignore checks and flags incomplete Step 2 onboarding
     const docRes = runCli(['doctor'], dir);
     assert.equal(docRes.status, 0, docRes.stderr);
+    assert.match(docRes.stdout, /Step 2 onboarding not completed/);
     assert.match(docRes.stdout, /Smart Zone healthy/);
     assert.match(docRes.stdout, /excludes \.agent-work\//);
 
@@ -167,6 +176,8 @@ test('init (existing laravel) installs Legacy Canonical References and backend l
   try {
     const res = runCli(['--stack', 'laravel', '--mode', 'existing', '--adapters', 'none'], dir);
     assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /scan this codebase/);
+    assert.match(res.stdout, /\.agents\/master-agent\.md/);
 
     assert.ok(!fs.existsSync(path.join(dir, '.agents', 'examples', 'golden-endpoint.php')));
     const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');
@@ -303,5 +314,56 @@ test('deadweight regression: zero identical overlay duplicates, stale internal r
     assert.ok(!fs.existsSync(path.join(dir, '.agents', 'skills', 'caveman-explore', 'package.json')));
   } finally {
     cleanupTempDir(dir);
+  }
+});
+
+test('init --launch handles missing CLI gracefully and passes mode-specific prompt to claude/codex', () => {
+  const dir = makeTempDir('launch');
+  const binDir = makeTempDir('launch-bin');
+  try {
+    // 1. Missing CLI on PATH -> warns cleanly and exits 0
+    const noCliEnv = { ...process.env, PATH: path.dirname(process.execPath) };
+    const missRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'existing', '--adapters', 'none', '--launch', 'codex'], {
+      cwd: dir,
+      env: noCliEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(missRes.status, 0, missRes.stderr);
+    assert.match(missRes.stdout, /--launch codex.*not found on PATH/);
+
+    // 2. Mock claude & codex scripts on PATH
+    const claudeLog = path.join(binDir, 'claude.log');
+    const codexLog = path.join(binDir, 'codex.log');
+    const claudeBin = path.join(binDir, 'claude');
+    const codexBin = path.join(binDir, 'codex');
+
+    fs.writeFileSync(claudeBin, `#!/bin/sh\necho "$1" > "${claudeLog}"\n`);
+    fs.writeFileSync(codexBin, `#!/bin/sh\necho "$1" > "${codexLog}"\nexit 1\n`);
+    fs.chmodSync(claudeBin, 0o755);
+    fs.chmodSync(codexBin, 0o755);
+
+    const mockEnv = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+
+    // Default --launch picks claude with existing prompt
+    const exRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'existing', '--adapters', 'none', '--launch'], {
+      cwd: dir,
+      env: mockEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(exRes.status, 0, exRes.stderr);
+    assert.match(fs.readFileSync(claudeLog, 'utf8'), /scan this codebase, and ask me the onboarding questions/);
+
+    // --launch codex with greenfield + non-zero exit falls back cleanly
+    const gfRes = spawnSync(process.execPath, [CLI_PATH, '--stack', 'base-only', '--mode', 'greenfield', '--adapters', 'none', '--launch', 'codex'], {
+      cwd: dir,
+      env: mockEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(gfRes.status, 0, gfRes.stderr);
+    assert.match(fs.readFileSync(codexLog, 'utf8'), /ask me the greenfield onboarding questions/);
+    assert.match(gfRes.stdout, /codex exited early/);
+  } finally {
+    cleanupTempDir(dir);
+    cleanupTempDir(binDir);
   }
 });
