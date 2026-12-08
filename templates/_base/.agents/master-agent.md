@@ -1,11 +1,11 @@
-# Master Agent — Repository Onboarding & Memory Sync
+# Master Agent — Step 2 Setup (Required): Onboarding & Memory Sync
 
-Use this guide immediately after `npx create-agent-harness` (or after major structural changes) to scan the codebase, ask the user onboarding questions, and populate the harness with verified repository knowledge.
+This is **Step 2 of 2** after `npx create-agent-harness` (and can also be re-run after major structural changes) to scan the codebase, ask the user onboarding questions, and populate the harness with verified repository knowledge.
 
 ## Execution Flow
 1. **Read `.agents/config.json` & Scan the Codebase:** Read the already-selected `stack`, `standardsMode`, and `verify` commands from `.agents/config.json` (do **not** re-ask the user what stack they chose). On existing repos, inspect directory layout, entrypoints, services, models/schemas, auth/middleware, and test suites. *(For greenfield repos with little or no code yet, skip scanning non-existent modules and review `.agents/config.json` + starter `.agents/examples/` instead.)*
 2. **Ask the User Onboarding Questions:** Present any findings and ask the user to confirm or clarify the items below before writing memory files.
-3. **Populate the Harness:** Update `AGENTS.md` (`<= 60` lines), `.agents/config.json` (`verify` commands), `.agents/memory/conventions.md`, `.agents/memory/catalogs/`, `.agents/memory/domains/`, `.agents/memory/INDEX.md`, and `.agents/examples/README.md` (or replace `TBD` domain entries as the project grows on greenfield repos).
+3. **Populate the Harness & Mark Onboarded:** Update `AGENTS.md` (`<= 60` lines), `.agents/config.json` (`verify` commands and `"onboarded": true`), `.agents/memory/conventions.md`, `.agents/memory/catalogs/`, `.agents/memory/domains/`, `.agents/memory/INDEX.md`, and `.agents/examples/README.md` (or replace `TBD` domain entries as the project grows on greenfield repos).
 4. **Validate Harness Health:** Run:
    ```bash
    npx create-agent-harness doctor

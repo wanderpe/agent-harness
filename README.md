@@ -154,6 +154,7 @@ your-project/
 
 **Prerequisites:** Node.js `>= 16.0.0`. (Optional: [Bun](https://bun.sh/) if you execute the TypeScript `manage-state.ts` / `validate-artifact.ts` state scripts directly.)
 
+### Step 1: Scaffold the Harness
 Run inside your repository root:
 
 ```bash
@@ -166,7 +167,8 @@ Or specify stack, standards mode, and IDE adapters non-interactively:
 npx create-agent-harness --stack nextjs --mode existing --adapters all
 ```
 
-After scaffolding, open your AI coding agent and run:
+### Step 2: Complete Setup with Master Agent (Required)
+Open your AI coding agent (or pass `--launch` / `--launch codex` to `init`) and run:
 
 ```text
 # On an existing codebase (--mode existing):
@@ -176,9 +178,7 @@ Read .agents/master-agent.md, scan this codebase, and ask me the onboarding ques
 Read .agents/master-agent.md and ask me the greenfield onboarding questions.
 ```
 
-Answer the onboarding questions so the Master Agent confirms your `verify` commands and conventions (and on existing repos, replaces generic stack defaults with your real canonical file pointers and domain chunks).
-
-> **Tip (Claude Code / Codex CLI users):** Pass `--launch` (or `--launch codex`) to `init` to immediately launch your terminal coding agent with the Master Agent onboarding prompt.
+Answer the onboarding questions so the Master Agent confirms your `verify` commands, sets `"onboarded": true` in `.agents/config.json`, and (on existing repos) replaces generic stack defaults with your real canonical file pointers and domain chunks.
 
 ### Supported Stacks (`--stack`)
 - `nextjs` — Next.js (App Router, React, Tailwind, shadcn/ui)

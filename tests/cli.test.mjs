@@ -103,6 +103,8 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
 
     const initRes = runCli(['--stack', 'nextjs', '--mode', 'greenfield'], dir);
     assert.equal(initRes.status, 0, initRes.stderr);
+    assert.match(initRes.stdout, /Step 1 of 2 complete/);
+    assert.match(initRes.stdout, /Step 2 of 2 \(Required/);
     assert.match(initRes.stdout, /\.agents\/master-agent\.md/);
     assert.match(initRes.stdout, /greenfield onboarding questions/i);
     assert.ok(!initRes.stdout.includes('scan this codebase'));
@@ -121,11 +123,13 @@ test('init (greenfield nextjs) scaffolds all layers, adapters, examples, doctor,
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     assert.equal(cfg.version, PKG.version);
     assert.equal(cfg.standardsMode, 'greenfield');
+    assert.equal(cfg.onboarded, false);
     assert.ok(Array.isArray(cfg.guardrails?.protectedPaths));
 
-    // Doctor passes Smart Zone & .gitignore checks
+    // Doctor passes Smart Zone & .gitignore checks and flags incomplete Step 2 onboarding
     const docRes = runCli(['doctor'], dir);
     assert.equal(docRes.status, 0, docRes.stderr);
+    assert.match(docRes.stdout, /Step 2 onboarding not completed/);
     assert.match(docRes.stdout, /Smart Zone healthy/);
     assert.match(docRes.stdout, /excludes \.agent-work\//);
 

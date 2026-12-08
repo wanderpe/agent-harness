@@ -559,6 +559,7 @@ async function handleInit(args) {
     version: PKG_VERSION,
     stack: chosenStack,
     standardsMode,
+    onboarded: false,
     adapters: installedAdapters,
     verify: detectedVerify,
     guardrails: {
@@ -578,7 +579,7 @@ async function handleInit(args) {
   };
   fs.writeFileSync(path.join(targetAgentsDir, 'config.json'), JSON.stringify(config, null, 2), 'utf8');
 
-  console.log(`\n${c.bold}${c.green}✔ Successfully scaffolded agent harness!${c.reset}\n`);
+  console.log(`\n${c.bold}${c.green}✔ Step 1 of 2 complete: Agent harness files scaffolded!${c.reset}\n`);
   console.log(`Summary of deployed assets:`);
   console.log(`  ${c.cyan}.agents/agents/${c.reset}              - 6 core role definitions`);
   console.log(`  ${c.cyan}.agents/memory/${c.reset}              - Tiered memory & system conventions`);
@@ -597,22 +598,22 @@ async function handleInit(args) {
     console.log(`  ${c.cyan}.github/copilot-instructions.md${c.reset} - VS Code / GitHub Copilot adapter`);
   }
   console.log(`\n${c.bold}${c.green}✔ Ready across Antigravity, Claude Code, Codex, Cursor, and VS Code Copilot with zero duplication!${c.reset}`);
-  console.log(`\n${c.bold}${c.cyan}🚀 Next Step (Onboard with Master Agent):${c.reset}`);
+  console.log(`\n${c.bold}${c.yellow}🔒 Step 2 of 2 (Required — Complete Setup with Master Agent):${c.reset}`);
   if (standardsMode === 'existing') {
-    console.log(`  Your harness is scaffolded with stack defaults. To tailor it to your real codebase:`);
+    console.log(`  Your harness is only half-configured until Master Agent scans your repo.`);
     console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
     console.log(`     ${c.cyan}"Read .agents/master-agent.md, scan this codebase, and ask me the onboarding questions."${c.reset}`);
     console.log(`  2. Answer the onboarding questions so the Master Agent populates:`);
     console.log(`     • ${c.cyan}.agents/examples/README.md${c.reset} (pointers to your real canonical files)`);
     console.log(`     • ${c.cyan}.agents/memory/conventions.md${c.reset}, ${c.cyan}domains/${c.reset}, ${c.cyan}catalogs/${c.reset}, and ${c.cyan}INDEX.md${c.reset}`);
-    console.log(`     • ${c.cyan}AGENTS.md${c.reset} & ${c.cyan}.agents/config.json${c.reset} verify commands`);
+    console.log(`     • ${c.cyan}AGENTS.md${c.reset} & ${c.cyan}.agents/config.json${c.reset} (${c.cyan}verify${c.reset} commands + ${c.cyan}"onboarded": true${c.reset})`);
   } else {
-    console.log(`  Your greenfield harness is scaffolded with starter examples. To lock in your project setup:`);
+    console.log(`  Your greenfield harness is scaffolded with starter defaults. Finish setup now:`);
     console.log(`  1. Open your AI coding agent (Claude Code, Codex, Antigravity, Cursor, or Copilot) and run:`);
     console.log(`     ${c.cyan}"Read .agents/master-agent.md and ask me the greenfield onboarding questions."${c.reset}`);
     console.log(`  2. Answer the onboarding questions so the Master Agent confirms:`);
     console.log(`     • ${c.cyan}AGENTS.md${c.reset}, ${c.cyan}.agents/memory/conventions.md${c.reset}, and starter ${c.cyan}.agents/examples/${c.reset}`);
-    console.log(`     • ${c.cyan}.agents/config.json${c.reset} verify commands (and replaces ${c.cyan}TBD${c.reset} domain entries as you build)`);
+    console.log(`     • ${c.cyan}.agents/config.json${c.reset} (${c.cyan}verify${c.reset} commands + ${c.cyan}"onboarded": true${c.reset}, replacing ${c.cyan}TBD${c.reset} domains as you build)`);
   }
 
   // 6. Prerequisite Check for Live QA Loops (Playwright / Postman / Newman)
@@ -773,6 +774,9 @@ function handleDoctor() {
         warn(`Installed version: v${ver} (latest: v${PKG_VERSION}) — run ${c.cyan}npx create-agent-harness update${c.reset}`);
       } else {
         pass(`Version v${ver} (up to date) | Stack: ${config.stack || 'unknown'}`);
+      }
+      if (config.onboarded === false) {
+        warn(`Step 2 onboarding not completed — run ${c.cyan}.agents/master-agent.md${c.reset} in your AI agent`);
       }
     } catch (e) {
       fail(`.agents/config.json is invalid JSON`);
