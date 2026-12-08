@@ -214,7 +214,7 @@ npx create-agent-harness add-skill retro
 
 ```json
 {
-  "version": "1.4.4",
+  "version": "1.5.0",
   "stack": "node-typescript",
   "standardsMode": "existing",
   "adapters": ["antigravity", "codex", "claude", "cursor", "copilot"],
