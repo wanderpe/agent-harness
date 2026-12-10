@@ -1,41 +1,32 @@
-# Project: {{PROJECT_NAME}} (Laravel Backend)
+# Project: {{PROJECT_NAME}} (Laravel Full-Stack / Blade & API)
 
 ## Stack
 - **Framework**: Laravel 12 / 11, PHP 8.3+
+- **Frontend / Views**: Blade Templates (`resources/views/`), Tailwind CSS, Vite (`resources/js/`, `resources/css/`)
 - **Database / Cache**: PostgreSQL / MySQL, Redis
-- **Authentication**: Laravel Passport (OAuth2) / Sanctum
-- **Architecture**: Multi-Tenancy (stancl/tenancy or ScopedByClient)
-- **Testing**: PHPUnit / Pest (`php artisan test`)
-- **Code Quality**: PHPStan / Larastan, Laravel Pint
+- **Authentication**: Session / Sanctum / Laravel Passport (OAuth2)
+- **Testing & Quality**: PHPUnit / Pest (`php artisan test`), PHPStan / Larastan, Laravel Pint
 
 ## Architecture Conventions
-- `app/Services/`: Orchestrates domain business logic.
-- `app/Actions/`: Atomic, reusable, single-responsibility business operations.
-- `app/Http/Requests/`: Strict validation with Form Requests (never validate inside controllers).
-- `app/Http/Resources/`: Strict API response transformation and schema serialization.
-- `app/Policies/`: Authorization gates and permissions.
+- `app/Services/` & `app/Actions/`: Domain business logic and atomic single-responsibility operations.
+- `app/Http/Requests/` & `app/Http/Resources/`: Form Request validation and API serialization (never validate inside controllers).
+- `resources/views/`: Blade layouts, components (`<x-...>`), and views; routes in `routes/web.php` and `routes/api.php`.
+- `app/Policies/`: Authorization gates and tenant/model permissions.
 
 ## Non-Negotiable Rules
-1. **Tenancy Isolation**: Mandatory tenant scoping on all model queries.
-2. **Atomic Writes**: Wrap all multi-model database writes in `DB::transaction()`.
-3. **Optimized Queries**: Prevent N+1 queries using eager loading (`with()`), proper indexes, and `chunkById()` for large batches.
-4. **Strict Types**: Use `declare(strict_types=1);` and enforce PHPStan baseline checks.
-5. **Token Optimization (Caveman Protocol)**: All agents operate under the `caveman` skill to maximize engineering signal and minimize token waste (terse output, zero filler, immediate code/diff delivery).
-
-## Skills & Reference Rules
-Review rules under `.agents/skills/laravel-best-practices/rules/` for comprehensive patterns:
-- `advanced-queries.md`, `db-performance.md`, `caching.md`, `security.md`, `queue-jobs.md`, etc.
+1. **Tenancy & Auth**: Mandatory tenant scoping and Policy authorization on all queries and mutations.
+2. **Blade & Web Security**: Escape output with `{{ }}` (avoid raw `{!! !!}` on untrusted input) and include `@csrf` in all web forms.
+3. **Atomic Writes & N+1**: Wrap multi-model writes in `DB::transaction()`; eager-load relations (`with()`).
+4. **Strict Types & Standards**: Use `declare(strict_types=1);` and follow `.agents/skills/laravel-best-practices/rules/` (`blade-views.md`, `security.md`, `eloquent.md`) and `tailwindcss-development`.
+5. **Token Optimization (Caveman Protocol)**: Terse engineering signal, zero filler, immediate code/diff delivery.
 
 ## Complexity & Risk Routing
 - **`SMALL` Fast-Path:** 1–2 files, no schema/auth/payment/API changes -> skip `.agent-work/` & `manage-state.php`; fix, test, run `npx create-agent-harness verify`.
 - **`MEDIUM` / `LARGE`:** Follow `.agents/workflows/multiple-agent-workflow.md`. Auth, payments, migrations, tenancy, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
 
 ## Quick Commands
-- Run Tests: `php artisan test`
-- Run Single Test: `php artisan test --filter=ExampleTest`
-- Static Analysis: `./vendor/bin/phpstan analyse`
-- Code Formatter: `./vendor/bin/pint`
+- Tests: `php artisan test` | Lint/Format: `./vendor/bin/pint --test` | Static Analysis: `./vendor/bin/phpstan analyse` | Assets: `npm run build`
 
 ## Golden Examples & Greenfield Day-0 Rule
-- **Imitate Before Inventing (Existing Code Wins):** Check `.agents/examples/README.md` before writing new code. On existing repos, follow the real canonical files referenced there (existing codebase patterns always override starter templates). On fresh greenfield repos, imitate the starter files in `.agents/examples/`.
-- **One-Command Verifier:** Run `npx create-agent-harness verify` after edits to execute the deterministic Outside Judge checks configured in `.agents/config.json`.
+- **Imitate Before Inventing (Existing Code Wins):** Check `.agents/examples/README.md` before writing new code. On existing repos, follow your real Blade views, controllers, and services referenced there. On greenfield repos, imitate `.agents/examples/`.
+- **One-Command Verifier:** Run `npx create-agent-harness verify` after edits to execute Outside Judge checks in `.agents/config.json`.

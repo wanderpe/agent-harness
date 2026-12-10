@@ -36,7 +36,7 @@ const STACKS = {
     verify: ['npx tsc --noEmit', 'npm run lint'],
   },
   'laravel': {
-    name: 'Laravel 12 / PHP 8.3 (Multi-tenancy, Passport, Best-practices)',
+    name: 'Laravel 12 / PHP 8.3 (Full-Stack API & Blade/Tailwind)',
     category: 'backend',
     path: path.join(TEMPLATES_ROOT, 'backend', 'laravel'),
     verify: ['php artisan test'],
@@ -338,7 +338,34 @@ function tryLinkSkills(targetDir, linkDir) {
 
 function detectVerifyCommands(targetDir, stack, standardsMode) {
   const fallback = STACKS[stack]?.verify || [];
-  if (standardsMode !== 'existing' || !['nextjs', 'node-typescript'].includes(stack)) {
+  if (standardsMode !== 'existing') return fallback;
+
+  if (stack === 'laravel') {
+    const detected = ['php artisan test'];
+    const composerPath = path.join(targetDir, 'composer.json');
+    if (fs.existsSync(composerPath)) {
+      try {
+        const comp = JSON.parse(fs.readFileSync(composerPath, 'utf8'));
+        const deps = { ...(comp.require || {}), ...(comp['require-dev'] || {}) };
+        if (deps['laravel/pint'] || fs.existsSync(path.join(targetDir, 'vendor', 'bin', 'pint'))) {
+          detected.push('./vendor/bin/pint --test');
+        }
+        if (deps['phpstan/phpstan'] || deps['larastan/larastan'] || deps['nunomaduro/larastan'] || fs.existsSync(path.join(targetDir, 'vendor', 'bin', 'phpstan'))) {
+          detected.push('./vendor/bin/phpstan analyse');
+        }
+      } catch (e) {}
+    }
+    const pkgPath = path.join(targetDir, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        if (pkg.scripts?.lint) detected.push('npm run lint');
+      } catch (e) {}
+    }
+    return detected;
+  }
+
+  if (!['nextjs', 'node-typescript'].includes(stack)) {
     return fallback;
   }
   const pkgPath = path.join(targetDir, 'package.json');

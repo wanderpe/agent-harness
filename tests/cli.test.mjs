@@ -418,3 +418,37 @@ test('init --launch handles missing CLI gracefully and passes mode-specific prom
     cleanupTempDir(binDir);
   }
 });
+
+test('laravel + blade monolith: AGENTS.md covers Blade/Tailwind, existing mode removes golden-*, and verify detects pint/lint', () => {
+  const dir = makeTempDir('laravel-blade');
+  try {
+    fs.mkdirSync(path.join(dir, 'resources', 'views'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'resources', 'views', 'welcome.blade.php'), '<h1>{{ $title }}</h1>\n');
+    fs.writeFileSync(
+      path.join(dir, 'composer.json'),
+      JSON.stringify({
+        name: 'acme/laravel-monolith',
+        require: { 'laravel/framework': '^12.0' },
+        'require-dev': { 'laravel/pint': '^1.0' },
+      }, null, 2)
+    );
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name: 'acme-assets', scripts: { lint: 'eslint resources/js', build: 'vite build' } }, null, 2)
+    );
+
+    const res = runCli(['--stack', 'laravel', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.ok(agentsMd.split(/\r?\n/).length <= 65, 'Laravel AGENTS.md must stay <= 65 lines');
+    assert.match(agentsMd, /resources\/views\//);
+    assert.match(agentsMd, /blade-views\.md/);
+    assert.ok(!fs.existsSync(path.join(dir, '.agents', 'examples', 'golden-blade-view.blade.php')));
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+    assert.deepEqual(cfg.verify, ['php artisan test', './vendor/bin/pint --test', 'npm run lint']);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
