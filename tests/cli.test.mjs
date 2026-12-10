@@ -317,6 +317,53 @@ test('deadweight regression: zero identical overlay duplicates, stale internal r
   }
 });
 
+test('CSIRO upgrades: LARGE multi-path planning, MCP registry + doctor secret audit, and anonymized report command', () => {
+  const dir = makeTempDir('csiro-upgrades');
+  try {
+    fs.writeFileSync(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { playwright: { command: 'npx', args: ['-y', '@playwright/mcp'] } } }, null, 2)
+    );
+    const res = runCli(['--stack', 'node-typescript', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    // 1. LARGE Multi-Path planning present
+    const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.match(agentsMd, /Multi-Path|2 architecture options/i);
+    const archAgent = fs.readFileSync(path.join(dir, '.agents', 'agents', 'architect', 'agent.md'), 'utf8');
+    assert.match(archAgent, /2 candidate options/i);
+    const archTpl = fs.readFileSync(path.join(dir, '.agents', 'templates', 'ARCHITECTURE_PLAN.md'), 'utf8');
+    assert.match(archTpl, /Candidate Options/);
+
+    // 2. Tool/MCP registry populated in config.json + clean doctor pass
+    const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+    assert.ok(Array.isArray(cfg.registry?.skills) && cfg.registry.skills.length > 0);
+    assert.deepEqual(cfg.registry?.mcpServers, ['playwright']);
+
+    const docClean = runCli(['doctor'], dir);
+    assert.equal(docClean.status, 0, docClean.stdout + docClean.stderr);
+    assert.match(docClean.stdout, /MCP config hygiene clean/);
+
+    // 3. Report command outputs anonymized Markdown without leaking temp folder name
+    const repRes = runCli(['report'], dir);
+    assert.equal(repRes.status, 0, repRes.stderr);
+    assert.match(repRes.stdout, /### Agent Harness Field Report/);
+    assert.match(repRes.stdout, /MCP Secret Hygiene:\*\* PASS/);
+    assert.ok(!repRes.stdout.includes(path.basename(dir)), 'report must stay anonymized');
+
+    // 4. Plaintext secret in .mcp.json causes doctor to fail
+    fs.writeFileSync(
+      path.join(dir, '.mcp.json'),
+      JSON.stringify({ mcpServers: { bad: { env: { OPENAI_API_KEY: 'sk-1234567890abcdef123456' } } } }, null, 2)
+    );
+    const docFail = runCli(['doctor'], dir);
+    assert.equal(docFail.status, 1);
+    assert.match(docFail.stdout, /Plaintext OpenAI\/Anthropic-style key detected in \.mcp\.json/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
 test('init --launch handles missing CLI gracefully and passes mode-specific prompt to claude/codex', () => {
   const dir = makeTempDir('launch');
   const binDir = makeTempDir('launch-bin');
@@ -331,16 +378,20 @@ test('init --launch handles missing CLI gracefully and passes mode-specific prom
     assert.equal(missRes.status, 0, missRes.stderr);
     assert.match(missRes.stdout, /--launch codex.*not found on PATH/);
 
-    // 2. Mock claude & codex scripts on PATH
+    // 2. Mock claude & codex scripts on PATH (cross-platform: .cmd on Windows, sh on POSIX)
     const claudeLog = path.join(binDir, 'claude.log');
     const codexLog = path.join(binDir, 'codex.log');
-    const claudeBin = path.join(binDir, 'claude');
-    const codexBin = path.join(binDir, 'codex');
-
-    fs.writeFileSync(claudeBin, `#!/bin/sh\necho "$1" > "${claudeLog}"\n`);
-    fs.writeFileSync(codexBin, `#!/bin/sh\necho "$1" > "${codexLog}"\nexit 1\n`);
-    fs.chmodSync(claudeBin, 0o755);
-    fs.chmodSync(codexBin, 0o755);
+    if (process.platform === 'win32') {
+      fs.writeFileSync(path.join(binDir, 'claude.cmd'), `@echo off\r\necho %*> "${claudeLog}"\r\n`);
+      fs.writeFileSync(path.join(binDir, 'codex.cmd'), `@echo off\r\necho %*> "${codexLog}"\r\nexit /b 1\r\n`);
+    } else {
+      const claudeBin = path.join(binDir, 'claude');
+      const codexBin = path.join(binDir, 'codex');
+      fs.writeFileSync(claudeBin, `#!/bin/sh\necho "$1" > "${claudeLog}"\n`);
+      fs.writeFileSync(codexBin, `#!/bin/sh\necho "$1" > "${codexLog}"\nexit 1\n`);
+      fs.chmodSync(claudeBin, 0o755);
+      fs.chmodSync(codexBin, 0o755);
+    }
 
     const mockEnv = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
 

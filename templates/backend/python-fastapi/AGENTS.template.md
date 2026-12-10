@@ -21,6 +21,10 @@
 4. **Testing**: Maintain high test coverage with isolated test database fixtures and `pytest-asyncio`.
 5. **Token Optimization (Caveman Protocol)**: All agents operate under the `caveman` skill to maximize engineering signal and minimize token waste (terse output, zero filler, immediate code/diff delivery).
 
+## Complexity & Risk Routing
+- **`SMALL` Fast-Path:** 1–2 files, no schema/auth/payment/API changes -> skip `.agent-work/` & `manage-state.ts`; fix, test, run `npx create-agent-harness verify`.
+- **`MEDIUM` / `LARGE`:** Follow `.agents/workflows/multiple-agent-workflow.md`. Auth, payments, migrations, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
+
 ## Quick Commands
 - Dev: `uvicorn app.main:app --reload`
 - Tests: `pytest`

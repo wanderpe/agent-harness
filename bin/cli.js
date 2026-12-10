@@ -555,6 +555,7 @@ async function handleInit(args) {
 
   // 5. Write .agents/config.json
   const detectedVerify = detectVerifyCommands(targetDir, chosenStack, standardsMode);
+  const mcpAudit = auditMcpConfigs(targetDir, null);
   const config = {
     version: PKG_VERSION,
     stack: chosenStack,
@@ -566,6 +567,10 @@ async function handleInit(args) {
       protectedPaths: ['.env', '*.pem', '*.key'],
       maxFilesChanged: 25,
       maxDiffLines: 1000,
+    },
+    registry: {
+      skills: collectInstalledSkills(targetAgentsDir),
+      mcpServers: mcpAudit.detectedServers,
     },
     installedAt: new Date().toISOString(),
     roles: [
@@ -696,6 +701,81 @@ async function handleInit(args) {
   }
 
   console.log('');
+}
+
+function collectInstalledSkills(agentsDir) {
+  const skillsDir = path.join(agentsDir, 'skills');
+  if (!fs.existsSync(skillsDir)) return [];
+  return fs.readdirSync(skillsDir)
+    .filter(f => fs.statSync(path.join(skillsDir, f)).isDirectory() && fs.existsSync(path.join(skillsDir, f, 'SKILL.md')))
+    .sort();
+}
+
+function measureSkillTokens(agentsDir) {
+  const skillsDir = path.join(agentsDir, 'skills');
+  let skillCount = 0;
+  let fmChars = 0;
+  if (fs.existsSync(skillsDir)) {
+    for (const d of collectInstalledSkills(agentsDir)) {
+      skillCount++;
+      const raw = fs.readFileSync(path.join(skillsDir, d, 'SKILL.md'), 'utf8');
+      const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
+      if (m) fmChars += m[1].length;
+    }
+  }
+  return { skillCount, estSkillTokens: Math.round(fmChars / 4) };
+}
+
+function auditMcpConfigs(targetDir, config) {
+  const candidates = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json'];
+  const secretRules = [
+    { label: 'OpenAI/Anthropic-style key', re: /\bsk-[A-Za-z0-9_-]{16,}\b/ },
+    { label: 'GitHub PAT', re: /\bghp_[A-Za-z0-9]{16,}\b/ },
+    { label: 'Slack token', re: /\bxox[bpa]-[A-Za-z0-9-]{10,}\b/ },
+    { label: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+    { label: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{20,}\b/ },
+    { label: 'Hardcoded Bearer token', re: /Bearer\s+(?!\$\{)[A-Za-z0-9._-]{16,}/ },
+  ];
+
+  const foundFiles = [];
+  const detectedServers = new Set();
+  const secretHits = [];
+  const unregistered = [];
+
+  for (const rel of candidates) {
+    const full = path.join(targetDir, rel);
+    if (!fs.existsSync(full)) continue;
+    foundFiles.push(rel);
+    const raw = fs.readFileSync(full, 'utf8');
+    for (const rule of secretRules) {
+      if (rule.re.test(raw)) {
+        secretHits.push({ file: rel, label: rule.label });
+      }
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      const serversObj = parsed.mcpServers || parsed.servers || {};
+      for (const name of Object.keys(serversObj)) {
+        detectedServers.add(name);
+      }
+    } catch (e) {
+      // Ignore malformed JSON here; secret scan already ran
+    }
+  }
+
+  const allowlist = Array.isArray(config?.registry?.mcpServers) ? config.registry.mcpServers : [];
+  if (allowlist.length > 0) {
+    for (const name of detectedServers) {
+      if (!allowlist.includes(name)) unregistered.push(name);
+    }
+  }
+
+  return {
+    foundFiles,
+    detectedServers: [...detectedServers].sort(),
+    secretHits,
+    unregistered,
+  };
 }
 
 function findBrokenMarkdownLinks(targetDir) {
@@ -899,6 +979,25 @@ function handleDoctor() {
     });
   }
 
+  // 7. Tool Registry & Secret Hygiene
+  console.log(`\n${c.bold}7. Tool Registry & Secret Hygiene${c.reset}`);
+  const regSkills = Array.isArray(config?.registry?.skills) ? config.registry.skills.length : skillCount;
+  const regMcp = Array.isArray(config?.registry?.mcpServers) ? config.registry.mcpServers.length : 0;
+  pass(`Registry: ${regSkills} skill(s) tracked${regMcp > 0 ? `, ${regMcp} approved MCP server(s)` : ''}`);
+  const mcpAudit = auditMcpConfigs(targetDir, config);
+  if (mcpAudit.foundFiles.length === 0) {
+    pass(`No project MCP config files detected (no plaintext MCP secrets)`);
+  } else if (mcpAudit.secretHits.length === 0) {
+    pass(`MCP config hygiene clean (${mcpAudit.foundFiles.join(', ')})`);
+  } else {
+    mcpAudit.secretHits.forEach(({ file, label }) => {
+      fail(`Plaintext ${label} detected in ${file} — use \${ENV_VAR} references instead`);
+    });
+  }
+  if (mcpAudit.unregistered.length > 0) {
+    warn(`Unregistered MCP server(s) not in .agents/config.json registry.mcpServers: ${mcpAudit.unregistered.join(', ')}`);
+  }
+
   console.log('');
   if (issues > 0) {
     console.log(`${c.red}${c.bold}Doctor finished with ${issues} error(s) and ${warns} warning(s).${c.reset}\n`);
@@ -1027,6 +1126,12 @@ function handleUpdate(args) {
         protectedPaths: ['.env', '*.pem', '*.key'],
         maxFilesChanged: 25,
         maxDiffLines: 1000,
+      },
+      registry: {
+        skills: collectInstalledSkills(targetAgentsDir),
+        mcpServers: Array.isArray(existingConfig?.registry?.mcpServers)
+          ? existingConfig.registry.mcpServers
+          : auditMcpConfigs(targetDir, null).detectedServers,
       },
       updatedAt: new Date().toISOString(),
     };
@@ -1171,7 +1276,52 @@ function handleAddSkill(args) {
 
   const destDir = path.join(process.cwd(), '.agents', 'skills', skillName);
   copyRecursiveSync(srcSkill, destDir);
+  const cfgPath = path.join(process.cwd(), '.agents', 'config.json');
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      cfg.registry = cfg.registry || {};
+      cfg.registry.skills = collectInstalledSkills(path.join(process.cwd(), '.agents'));
+      fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
+    } catch (e) {}
+  }
   console.log(`${c.green}✔ Skill '${skillName}' installed into .agents/skills/${skillName}${c.reset}`);
+}
+
+function handleReport() {
+  const targetDir = process.cwd();
+  const agentsDir = path.join(targetDir, '.agents');
+  const configPath = path.join(agentsDir, 'config.json');
+  if (!fs.existsSync(configPath)) {
+    console.log(`${c.red}✖ No .agents/config.json found.${c.reset} Run ${c.cyan}npx create-agent-harness${c.reset} first.\n`);
+    process.exit(1);
+  }
+  let config = {};
+  try {
+    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  } catch (e) {
+    console.log(`${c.red}✖ Invalid JSON in .agents/config.json${c.reset}\n`);
+    process.exit(1);
+  }
+
+  const { skillCount, estSkillTokens } = measureSkillTokens(agentsDir);
+  const brokenLinks = findBrokenMarkdownLinks(targetDir);
+  const mcpAudit = auditMcpConfigs(targetDir, config);
+
+  console.log(`\n${c.bold}${c.cyan}=== Agent Harness Field Report (Anonymized — Zero Network Telemetry) ===${c.reset}\n`);
+  console.log('```markdown');
+  console.log('### Agent Harness Field Report');
+  console.log(`- **Harness Version:** ${config.version || PKG_VERSION}`);
+  console.log(`- **Stack / Mode:** \`${config.stack || 'unknown'}\` (\`${config.standardsMode || 'unknown'}\`)`);
+  console.log(`- **Adapters:** ${(config.adapters || []).join(', ') || 'none'}`);
+  console.log(`- **Smart-Zone Skills:** ${skillCount} skills (~${estSkillTokens} tok/turn)`);
+  console.log(`- **Link Integrity:** ${brokenLinks.length === 0 ? 'PASS (0 broken links)' : `WARN (${brokenLinks.length} broken)`}`);
+  console.log(`- **MCP Secret Hygiene:** ${mcpAudit.secretHits.length === 0 ? 'PASS' : `FAIL (${mcpAudit.secretHits.length} hit(s))`}`);
+  console.log('- **Model / IDE Used:** <!-- e.g. Claude Code / Codex / Cursor + model name -->');
+  console.log('- **Task Outcome & Findings:** <!-- What worked, what broke, or llm-eval grader score -->');
+  console.log('```\n');
+  console.log(`${c.gray}Submit this anonymized snippet (zero repo names or code) at:${c.reset}`);
+  console.log(`${c.cyan}https://github.com/wanderpe/agent-harness/issues/new?template=eval_report.md${c.reset}\n`);
 }
 
 function showHelp() {
@@ -1197,8 +1347,9 @@ ${c.bold}COMMANDS:${c.reset}
                         • claude,cursor,copilot (comma-separated subset)
                         • none (AGENTS.md + .agents/ only)
   ${c.green}init --launch [cli]${c.reset}   Auto-launch claude or codex CLI after init for onboarding
-  ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links & QA prereqs
+  ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links, MCP secrets & QA prereqs
   ${c.green}verify${c.reset}                Run deterministic Outside Judge checks from .agents/config.json
+  ${c.green}report${c.reset}                Print an anonymized Markdown field report (0 telemetry) for GitHub Issues
   ${c.green}update${c.reset}                Safely refresh agents/skills/scripts without touching memory/rules
   ${c.green}update --dry-run${c.reset}      Preview update without modifying files
   ${c.green}list-skills${c.reset}           List all curated autonomous engineering skills
@@ -1229,6 +1380,9 @@ async function main() {
       break;
     case 'verify':
       handleVerify(args);
+      break;
+    case 'report':
+      handleReport();
       break;
     case 'update':
       handleUpdate(args);

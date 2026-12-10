@@ -14,7 +14,7 @@ Avoid multi-agent coordination overhead on trivial tasks — match pipeline weig
 | :--- | :--- | :--- |
 | **`SMALL`** | 1–2 files, clear bug/tweak, no schema/API contract change | **Zero-Ceremony Fast-Path:** Skip `manage-state` & `.agent-work/` artifacts; read target file + sibling test, fix, run targeted tests + `verify` |
 | **`MEDIUM`** | Single-domain feature or moderate refactor | Context Builder → Architect → Implementer → Dual Review/QA |
-| **`LARGE`** | Cross-domain, DB migration, auth/tenancy, or infra change | Full 6-agent pipeline with Gates 0, 1, and Final Verdict |
+| **`LARGE`** | Cross-domain, DB migration, auth/tenancy, or payments (risk-triggered) | Full 6-agent pipeline with **Multi-Path Planning** (2 options + trade-offs in `ARCHITECTURE_PLAN.md`) and Gates 0, 1, and Final Verdict |
 
 ---
 

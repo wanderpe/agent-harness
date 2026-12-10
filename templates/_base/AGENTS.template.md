@@ -27,7 +27,8 @@
 - **Memory Router**: `.agents/memory/INDEX.md` or `.agents/MEMORY.md` (Master index table)
 
 ## Multi-Agent Workflow & Complexity Fast-Path
-- **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
+- **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema, auth, payment, or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
+- **Risk-Triggered `LARGE` (Multi-Path):** If the task touches auth, payments, DB migrations, tenancy, or cross-domain boundaries, force `LARGE` and require 2 candidate architecture options + trade-offs before Gate 1.
 - **`MEDIUM` / `LARGE` Pipeline:** Adhere to `.agents/workflows/multiple-agent-workflow.md`:
 1. **Agent 0 (Task Context Builder)**: Gathers scope, files, and contracts -> writes `TASK_CONTEXT.md` -> [User Gate 0]
 2. **Agent 1 (Architect)**: Evaluates trade-offs, schemas, edge cases -> writes `ARCHITECTURE_PLAN.md` -> [User Gate 1]

@@ -26,6 +26,10 @@
 Review rules under `.agents/skills/laravel-best-practices/rules/` for comprehensive patterns:
 - `advanced-queries.md`, `db-performance.md`, `caching.md`, `security.md`, `queue-jobs.md`, etc.
 
+## Complexity & Risk Routing
+- **`SMALL` Fast-Path:** 1–2 files, no schema/auth/payment/API changes -> skip `.agent-work/` & `manage-state.php`; fix, test, run `npx create-agent-harness verify`.
+- **`MEDIUM` / `LARGE`:** Follow `.agents/workflows/multiple-agent-workflow.md`. Auth, payments, migrations, tenancy, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
+
 ## Quick Commands
 - Run Tests: `php artisan test`
 - Run Single Test: `php artisan test --filter=ExampleTest`

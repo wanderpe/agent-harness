@@ -33,6 +33,7 @@ Your output becomes the authoritative contract that the Implementation Agent mus
 
 ### Check
 - `validate-artifact` passes on `ARCHITECTURE_PLAN.md` + Gate 1 user approval (or `check.md`).
+- For `LARGE` / high-risk tasks (auth, payments, migrations, tenancy, cross-domain), `ARCHITECTURE_PLAN.md` MUST compare 2 candidate options + trade-offs before Gate 1.
 ---
 
 # Core Principles

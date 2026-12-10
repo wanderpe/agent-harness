@@ -59,11 +59,11 @@ Non-trivial tasks use `.agent-work/<TASK_ID>/STATE.json` alongside structured ha
 - `validate-artifact.ts` checks required markdown headings against `.agents/scripts/lib/contracts.ts`.
 - For stacks or environments without Bun/PHP state scripts, non-human stage checks can write `.agent-work/<TASK_ID>/check.md` (first line `pass` or `fail: <reason>`) as a plain-file status fallback.
 
-### 4. Complexity-Aware Workflows
+### 4. Complexity & Risk-Triggered Workflows
 `AGENTS.md` and `.agents/workflows/multiple-agent-workflow.md` define three tiers:
-- **`SMALL`** (1–2 files, clear bug/tweak, no schema/API change): **Zero-ceremony fast-path** — skips `manage-state` and `.agent-work/` artifacts, reads only target files + sibling tests, fixes, and runs `verify`.
-- **`MEDIUM`** (single-domain feature/refactor): Runs Context Builder, Architect, Implementer, Review, and QA.
-- **`LARGE`** (cross-domain, DB migrations, auth/tenancy): Full multi-stage pipeline with human approval gates (`Gate 0`, `Gate 1`, and Final Verdict).
+- **`SMALL`** (1–2 files, clear bug/tweak, no schema/auth/payment/API change): **Zero-ceremony fast-path** — skips `manage-state` and `.agent-work/` artifacts, reads only target files + sibling tests, fixes, and runs `verify`.
+- **`MEDIUM`** (single-domain feature/refactor): Runs Context Builder, single-path Architect, Implementer, Review, and QA.
+- **`LARGE`** (risk-triggered: auth, payments, DB migrations, tenancy, or cross-domain): Full multi-stage pipeline with **Multi-Path Planning** (2 candidate options + trade-offs in `ARCHITECTURE_PLAN.md` before `Gate 1`), `Gate 0`, and Final Verdict.
 
 ### 5. Multi-Agent Coordination
 Agent Harness defines six core role contracts under `.agents/agents/<role>/agent.md` (each starting with an explicit `## Stage Contract`: `Inputs`, `Do NOT load`, and `Check`):
@@ -83,11 +83,12 @@ Stack templates add specialized QA roles (`live-web-tester` for `nextjs`; `live-
 - `manage-state.ts` pins `review_verification` and `qa_verification` to the current Git `HEAD` and working-tree hash so post-QA edits are flagged as `STALE`.
 - Optional live QA workflows (`live-test-and-hotfix.md`, `api-test-and-hotfix.md`) integrate with Playwright or Newman/Postman when those external tools and MCP servers are configured in your IDE.
 
-### 7. Engineering Guardrails
+### 7. Engineering Guardrails & Tool Registry
 Before running `config.verify` commands in a Git repository, `npx create-agent-harness verify` enforces deterministic checks configured in `.agents/config.json`:
 - `protectedPaths` (default: `[".env", "*.pem", "*.key"]`) — fails immediately if modified.
 - `maxFilesChanged` (default: `25`) — blocks runaway diffs unless `--allow-large-diff` is passed.
 - `maxDiffLines` (default: `1000`) — enforces surgical change budgets (excluding `.agent-work/`).
+- `registry` (`skills`, `mcpServers`) — tracks installed skills and approved MCP servers in `.agents/config.json`; `doctor` audits `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` for plaintext API keys/tokens.
 
 ---
 
@@ -194,12 +195,15 @@ Answer the onboarding questions so the Master Agent confirms your `verify` comma
 ### Core CLI Commands
 
 ```bash
-# Audit .agents/ health, Smart-Zone skill token budget, IDE links, relative markdown links, and live QA tools
+# Audit .agents/ health, Smart-Zone skill token budget, IDE links, relative markdown links, MCP secrets & live QA tools
 npx create-agent-harness doctor
 
 # Run Layer 5 diff/path trip wires and execute config.verify commands
 npx create-agent-harness verify
 npx create-agent-harness verify --allow-large-diff
+
+# Print an anonymized Markdown field report (0 telemetry) to share test results
+npx create-agent-harness report
 
 # Upgrade managed agents, skills, scripts, and workflows WITHOUT overwriting memory/, rules/, or examples/
 npx create-agent-harness update
@@ -315,5 +319,8 @@ Planned work (not yet implemented):
 ## Contributing, Credits & License
 
 - **Contributing:** See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for local setup (`npm run check`, `npm test`, `npm run pack:check`), branch naming, and PR requirements.
-- **Third-Party Credits:** Bundled and adapted open-source skills (including `mattpocock/skills`, `JuliusBrussee/caveman`, and stack skills) are credited in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+- **Third-Party Credits & Research:**
+  - Bundled and adapted open-source skills (including `mattpocock/skills`, `JuliusBrussee/caveman`, and stack skills) are credited in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+  - Architectural patterns informed by **CSIRO Data61's Agent Design Pattern Catalogue** ([arXiv:2405.10467](https://arxiv.org/abs/2405.10467)) and **Interpretable Context Methodology** ([arXiv:2603.16021](https://arxiv.org/abs/2603.16021)).
+- **Community Field Reports:** Tested `create-agent-harness` on a real repo? Run `npx create-agent-harness report` and open a [Field Report issue](https://github.com/wanderpe/agent-harness/issues/new?template=eval_report.md) — verified testers are credited in [`benchmarks/README.md`](./benchmarks/README.md).
 - **License:** [MIT](./LICENSE).

@@ -1,5 +1,16 @@
 # Architecture Plan — {{TASK_ID}}
 
+## Candidate Options (Required for `LARGE` / High-Risk Tasks)
+
+<!-- For LARGE tasks (auth, payments, migrations, tenancy, cross-domain), compare 2 viable options before Gate 1. -->
+
+| Option | Approach | Pros / Reuse | Risks / Trade-Offs |
+|:---|:---|:---|:---|
+| Option A | | | |
+| Option B | | | |
+
+**Selected Option & Rationale:**
+
 ## Architecture Summary
 
 <!-- High-level design overview. Component hierarchy, data flow, state management approach. -->

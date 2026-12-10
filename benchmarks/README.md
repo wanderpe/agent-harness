@@ -93,3 +93,15 @@ Earlier paired trials on two production Next.js codebases (*App A* and *App B*, 
 2. Added **Complexity-Gated Routing** (`SMALL` = 1 agent, `LARGE` = 6 agents) to avoid multi-agent overhead on small fixes.
 3. Added **Layer 5 Trip Wires** (`protectedPaths`, `maxFilesChanged`, `maxDiffLines`) to prevent 17-file diff drift automatically.
 4. Added **Review & QA Commit SHA Pinning** so cross-session resumes catch branch/tree drift deterministically.
+
+---
+
+## 5. Community Testers & Field Results
+
+Tested `create-agent-harness` on a real codebase or ran `benchmarks/llm-eval/grader.mjs`?
+1. Run `npx create-agent-harness report` in your repo (prints an anonymized Markdown summary — zero repo names, code, or secrets).
+2. Submit it via the [Field Report issue template](https://github.com/wanderpe/agent-harness/issues/new?template=eval_report.md).
+
+| Contributor | Focus / Finding | Reference |
+| :--- | :--- | :--- |
+| **Artur Onysko** (`@resonance-null`) | Audited `benchmarks/llm-eval/grader.mjs` and caught missing runtime behavioral execution for `createInvoice` (`0` / `-100` cents), leading to live Checks 7–8 + control fixtures | `b68e303`, `f0fa3a6` |
