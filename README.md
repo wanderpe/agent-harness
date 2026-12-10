@@ -162,10 +162,13 @@ Run inside your repository root:
 npx create-agent-harness
 ```
 
-Or specify stack, standards mode, and IDE adapters non-interactively:
+Or specify stack(s) (including comma-separated monorepo stacks), standards mode, and IDE adapters non-interactively:
 
 ```bash
 npx create-agent-harness --stack nextjs --mode existing --adapters all
+
+# Monorepo / multi-stack (also auto-detected under apps/*, frontend/, backend/)
+npx create-agent-harness --stack nextjs,python-fastapi --mode existing
 ```
 
 ### Step 2: Complete Setup with Master Agent (Required)

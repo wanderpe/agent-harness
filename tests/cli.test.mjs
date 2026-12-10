@@ -452,3 +452,44 @@ test('laravel + blade monolith: AGENTS.md covers Blade/Tailwind, existing mode r
     cleanupTempDir(dir);
   }
 });
+
+test('monorepo multi-stack: auto-detects apps/web + apps/api, scopes verify commands, and preserves Smart-Zone budget', () => {
+  const dir = makeTempDir('monorepo');
+  try {
+    fs.mkdirSync(path.join(dir, 'apps', 'web'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'apps', 'api'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'apps', 'web', 'package.json'),
+      JSON.stringify({ name: 'web', scripts: { lint: 'next lint' }, dependencies: { next: '^15.0.0' } }, null, 2)
+    );
+    fs.writeFileSync(path.join(dir, 'apps', 'api', 'requirements.txt'), 'fastapi\npytest\n');
+
+    const res = runCli(['--stack', 'nextjs,python-fastapi', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.match(agentsMd, /## Monorepo Workspaces/);
+    assert.match(agentsMd, /apps\/web\/.*nextjs/);
+    assert.match(agentsMd, /apps\/api\/.*python-fastapi/);
+
+    // Both frontend live-web-tester and backend live-api-tester deployed
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'agents', 'live-web-tester', 'agent.md')));
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'agents', 'live-api-tester', 'agent.md')));
+
+    const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+    assert.deepEqual(cfg.stacks, ['nextjs', 'python-fastapi']);
+    assert.deepEqual(cfg.workspaces, [
+      { path: 'apps/api', stack: 'python-fastapi' },
+      { path: 'apps/web', stack: 'nextjs' },
+    ]);
+    assert.deepEqual(cfg.verify, ['ruff check apps/api', 'pytest apps/api', 'npm --prefix apps/web run lint']);
+
+    // Smart-Zone budget stays healthy even with 2 stacks
+    const docRes = runCli(['doctor'], dir);
+    assert.equal(docRes.status, 0, docRes.stdout + docRes.stderr);
+    assert.match(docRes.stdout, /Smart Zone healthy/);
+    assert.match(docRes.stdout, /Workspaces: apps\/api \(python-fastapi\), apps\/web \(nextjs\)/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

@@ -383,6 +383,49 @@ function detectVerifyCommands(targetDir, stack, standardsMode) {
   }
 }
 
+function detectMonorepoWorkspaces(targetDir) {
+  const candidates = [];
+  const directNames = ['frontend', 'backend', 'web', 'api', 'server', 'client'];
+  for (const name of directNames) {
+    const full = path.join(targetDir, name);
+    if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+      candidates.push(name);
+    }
+  }
+  for (const group of ['apps', 'packages', 'services']) {
+    const groupDir = path.join(targetDir, group);
+    if (!fs.existsSync(groupDir) || !fs.statSync(groupDir).isDirectory()) continue;
+    for (const child of fs.readdirSync(groupDir)) {
+      if (['node_modules', '.git', '.next', 'dist', 'vendor'].includes(child)) continue;
+      const full = path.join(groupDir, child);
+      if (fs.statSync(full).isDirectory()) {
+        candidates.push(`${group}/${child}`);
+      }
+    }
+  }
+
+  const workspaces = [];
+  for (const rel of candidates.sort()) {
+    const abs = path.join(targetDir, rel);
+    const stack = detectProjectStack(abs);
+    if (stack) {
+      workspaces.push({ path: rel.replace(/\\/g, '/'), stack });
+    }
+  }
+  return workspaces;
+}
+
+function scopeVerifyCommand(cmd, relPath) {
+  if (cmd.startsWith('npm run ')) return `npm --prefix ${relPath} run ${cmd.slice(8)}`;
+  if (cmd === 'npm test') return `npm --prefix ${relPath} test`;
+  if (cmd.startsWith('npx ')) return `npm --prefix ${relPath} exec -- ${cmd.slice(4)}`;
+  if (cmd === 'pytest') return `pytest ${relPath}`;
+  if (cmd === 'ruff check .') return `ruff check ${relPath}`;
+  if (cmd === 'php artisan test') return `php ${relPath}/artisan test`;
+  if (cmd.startsWith('./vendor/bin/')) return `${relPath}/${cmd.slice(2)}`;
+  return cmd;
+}
+
 function detectProjectStack(targetDir) {
   if (fs.existsSync(path.join(targetDir, 'composer.json'))) {
     return 'laravel';
@@ -421,29 +464,35 @@ async function handleInit(args) {
   console.log(`${c.bold}${c.green}   AGENT HARNESS INITIALIZER v${PKG_VERSION}     ${c.reset}`);
   console.log(`${c.bold}${c.cyan}========================================${c.reset}\n`);
 
-  let chosenStack = null;
+  let selectedStacks = [];
+  let detectedWorkspaces = detectMonorepoWorkspaces(targetDir);
 
-  // Check flag argument: --stack <name>
+  // Check flag argument: --stack <name[,name2]>
   const stackFlagIndex = args.indexOf('--stack');
   if (stackFlagIndex !== -1 && args[stackFlagIndex + 1]) {
-    const raw = args[stackFlagIndex + 1].toLowerCase();
-    if (STACKS[raw]) {
-      chosenStack = raw;
-    }
+    const rawList = args[stackFlagIndex + 1].toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+    selectedStacks = [...new Set(rawList.filter(s => STACKS[s]))];
   }
 
-  // Auto-detect
+  // Auto-detect monorepo or single stack
   const detected = detectProjectStack(targetDir);
-  if (!chosenStack && detected) {
+  if (selectedStacks.length === 0 && detectedWorkspaces.length >= 2) {
+    const wsStacks = [...new Set(detectedWorkspaces.map(w => w.stack))];
+    console.log(`${c.yellow}→ Auto-detected monorepo workspaces:${c.reset} ${c.bold}${detectedWorkspaces.map(w => `${w.path} (${w.stack})`).join(', ')}${c.reset}`);
+    const ans = await promptQuestion(`Use detected stacks (${wsStacks.join(', ')})? [Y/n]: `);
+    if (ans.toLowerCase() !== 'n') {
+      selectedStacks = wsStacks;
+    }
+  } else if (selectedStacks.length === 0 && detected) {
     console.log(`${c.yellow}→ Auto-detected project signature:${c.reset} ${c.bold}${detected}${c.reset}`);
     const ans = await promptQuestion(`Use detected stack (${detected})? [Y/n]: `);
     if (ans.toLowerCase() !== 'n') {
-      chosenStack = detected;
+      selectedStacks = [detected];
     }
   }
 
   // Interactive selection if not decided
-  if (!chosenStack) {
+  if (selectedStacks.length === 0) {
     console.log(`Select the harness template for your codebase:\n`);
     const stackKeys = Object.keys(STACKS);
     stackKeys.forEach((key, index) => {
@@ -453,11 +502,13 @@ async function handleInit(args) {
     const choice = await promptQuestion(`Choose [1-${stackKeys.length}] (default: 1): `);
     const num = parseInt(choice, 10);
     if (!isNaN(num) && num >= 1 && num <= stackKeys.length) {
-      chosenStack = stackKeys[num - 1];
+      selectedStacks = [stackKeys[num - 1]];
     } else {
-      chosenStack = stackKeys[0];
+      selectedStacks = [stackKeys[0]];
     }
   }
+
+  const chosenStack = selectedStacks[0];
 
   // Choose Golden Standard mode: existing codebase references vs. greenfield starter examples
   let standardsMode = null;
@@ -478,7 +529,7 @@ async function handleInit(args) {
     standardsMode = 'greenfield';
   }
 
-  console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${STACKS[chosenStack].name}${c.reset} ${c.gray}(mode: ${standardsMode})${c.reset}`);
+  console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${selectedStacks.map(s => STACKS[s].name).join(' + ')}${c.reset} ${c.gray}(mode: ${standardsMode})${c.reset}`);
 
   const replacements = buildTemplateContext(targetDir, projectName, chosenStack);
 
@@ -502,16 +553,45 @@ async function handleInit(args) {
     console.log(`${c.gray}  • Creating root AGENTS.md...${c.reset}`);
     const mdSource = (stackAgentsMd && fs.existsSync(stackAgentsMd)) ? stackAgentsMd : baseAgentsMd;
     copyRecursiveSync(mdSource, targetAgentsMd, replacements);
-  }
-
-  // 3. Overlay Stack Templates
-  if (STACKS[chosenStack].path && fs.existsSync(STACKS[chosenStack].path)) {
-    const stackAgentsSource = path.join(STACKS[chosenStack].path, '.agents');
-    if (fs.existsSync(stackAgentsSource)) {
-      console.log(`${c.gray}  • Overlaying ${chosenStack} skills, scripts, and workflows...${c.reset}`);
-      copyRecursiveSync(stackAgentsSource, targetAgentsDir, replacements);
+    if (detectedWorkspaces.length >= 2 || selectedStacks.length > 1) {
+      const wsLines = detectedWorkspaces.length > 0
+        ? detectedWorkspaces.map(w => `- \`${w.path}/\` (\`${w.stack}\`)`).join('\n')
+        : selectedStacks.map(s => `- \`${s}\``).join('\n');
+      fs.appendFileSync(targetAgentsMd, `\n## Monorepo Workspaces\n${wsLines}\n`, 'utf8');
     }
   }
+
+  // 3. Overlay Stack Templates (primary full overlay, secondary Smart-Zone guarded)
+  selectedStacks.forEach((st, idx) => {
+    if (!STACKS[st].path || !fs.existsSync(STACKS[st].path)) return;
+    const stackAgentsSource = path.join(STACKS[st].path, '.agents');
+    if (!fs.existsSync(stackAgentsSource)) return;
+
+    if (idx === 0) {
+      console.log(`${c.gray}  • Overlaying ${st} skills, scripts, and workflows...${c.reset}`);
+      copyRecursiveSync(stackAgentsSource, targetAgentsDir, replacements);
+      return;
+    }
+
+    console.log(`${c.gray}  • Overlaying ${st} roles, workflows, and budget-safe skills...${c.reset}`);
+    for (const sub of ['agents', 'workflows', 'examples', 'scripts', 'templates']) {
+      const srcSub = path.join(stackAgentsSource, sub);
+      if (fs.existsSync(srcSub)) {
+        copyRecursiveSync(srcSub, path.join(targetAgentsDir, sub), replacements);
+      }
+    }
+    const secSkills = path.join(stackAgentsSource, 'skills');
+    if (fs.existsSync(secSkills)) {
+      for (const sk of fs.readdirSync(secSkills)) {
+        const skDir = path.join(secSkills, sk);
+        if (!fs.statSync(skDir).isDirectory()) continue;
+        const { estSkillTokens } = measureSkillTokens(targetAgentsDir);
+        if (estSkillTokens <= 1900) {
+          copyRecursiveSync(skDir, path.join(targetAgentsDir, 'skills', sk), replacements);
+        }
+      }
+    }
+  });
 
   // 3b. Configure Golden Examples according to standardsMode (existing vs. greenfield)
   const targetExamplesDir = path.join(targetAgentsDir, 'examples');
@@ -581,11 +661,28 @@ async function handleInit(args) {
   }
 
   // 5. Write .agents/config.json
-  const detectedVerify = detectVerifyCommands(targetDir, chosenStack, standardsMode);
+  let detectedVerify = [];
+  if (detectedWorkspaces.length >= 2) {
+    const seen = new Set();
+    for (const ws of detectedWorkspaces) {
+      const cmds = detectVerifyCommands(path.join(targetDir, ws.path), ws.stack, standardsMode);
+      for (const cmd of cmds) {
+        const scoped = scopeVerifyCommand(cmd, ws.path);
+        if (!seen.has(scoped)) {
+          seen.add(scoped);
+          detectedVerify.push(scoped);
+        }
+      }
+    }
+  } else {
+    detectedVerify = detectVerifyCommands(targetDir, chosenStack, standardsMode);
+  }
   const mcpAudit = auditMcpConfigs(targetDir, null);
   const config = {
     version: PKG_VERSION,
     stack: chosenStack,
+    ...(selectedStacks.length > 1 ? { stacks: selectedStacks } : {}),
+    ...(detectedWorkspaces.length > 0 ? { workspaces: detectedWorkspaces } : {}),
     standardsMode,
     onboarded: false,
     adapters: installedAdapters,
@@ -880,7 +977,11 @@ function handleDoctor() {
       if (ver !== PKG_VERSION) {
         warn(`Installed version: v${ver} (latest: v${PKG_VERSION}) — run ${c.cyan}npx create-agent-harness update${c.reset}`);
       } else {
-        pass(`Version v${ver} (up to date) | Stack: ${config.stack || 'unknown'}`);
+        const stackLabel = Array.isArray(config.stacks) && config.stacks.length > 1 ? config.stacks.join(' + ') : (config.stack || 'unknown');
+        pass(`Version v${ver} (up to date) | Stack: ${stackLabel}`);
+      }
+      if (Array.isArray(config.workspaces) && config.workspaces.length > 0) {
+        pass(`Workspaces: ${config.workspaces.map(w => `${w.path} (${w.stack})`).join(', ')}`);
       }
       if (config.onboarded === false) {
         warn(`Step 2 onboarding not completed — run ${c.cyan}.agents/master-agent.md${c.reset} in your AI agent`);
@@ -1360,7 +1461,7 @@ ${c.bold}USAGE:${c.reset}
 
 ${c.bold}COMMANDS:${c.reset}
   ${c.green}init${c.reset}                  Scaffold .agents harness into current repository
-  ${c.green}init --stack <name>${c.reset}   Scaffold directly with chosen stack:
+  ${c.green}init --stack <name>${c.reset}   Scaffold stack (or comma-separated monorepo stacks, e.g. nextjs,python-fastapi):
                         • nextjs
                         • laravel
                         • node-typescript
