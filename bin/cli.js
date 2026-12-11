@@ -189,14 +189,23 @@ function buildTemplateContext(targetDir, projectName, stack) {
   };
 
   const d = stackDefaults[stack] || stackDefaults['base-only'];
+  const scanned = scanRepoStructure(targetDir);
   const flags = {
     HAS_TENANCY: false,
     IS_OOP: stack === 'laravel',
     HAS_QUEUES: stack === 'laravel',
   };
 
+  const mergedStack = {
+    ...d,
+    ...(scanned.dirs.domain ? { CORE_DOMAIN_DIR: scanned.dirs.domain } : {}),
+    ...(scanned.dirs.services ? { SERVICES_DIR: scanned.dirs.services, SERVICE_DIR: scanned.dirs.services } : {}),
+    ...(scanned.dirs.api ? { API_DIR: scanned.dirs.api, CONTROLLER_DIR: scanned.dirs.api } : {}),
+    ...(scanned.dirs.models ? { MODELS_DIR: scanned.dirs.models, MODEL_DIR: scanned.dirs.models } : {}),
+  };
+
   const wrappedStack = Object.fromEntries(
-    Object.entries(d).map(([k, v]) => [`{{${k}}}`, v])
+    Object.entries(mergedStack).map(([k, v]) => [`{{${k}}}`, v])
   );
 
   const replacements = {
@@ -212,10 +221,61 @@ function buildTemplateContext(targetDir, projectName, stack) {
     '{{TENANCY_MODEL}}': 'tenant / organization scope',
     '{{TENANCY_RULE}}': 'Enforce tenant isolation on every query and mutation',
     '{{TEST_INVARIANTS}}': 'Test happy paths, boundary/malformed inputs, and regression guards',
+    '{{CANONICAL_FEATURE_FILE}}': scanned.files.api || '<e.g. src/app/... or app/Http/Controllers/...>',
+    '{{CANONICAL_API_FILE}}': scanned.files.api || '<e.g. src/services/api.ts or app/Services/...>',
+    '{{CANONICAL_SERVICE_FILE}}': scanned.files.services || '<e.g. src/services/... or app/Actions/...>',
+    '{{CANONICAL_MODEL_FILE}}': scanned.files.models || '<e.g. prisma/schema.prisma or app/Models/...>',
+    '{{CANONICAL_TEST_FILE}}': scanned.files.tests || '<e.g. tests/Feature/... or e2e/...>',
     ...wrappedStack,
   };
 
   return { replacements, flags };
+}
+
+function findFirstCodeFile(dirPath, rootDir) {
+  const codeExts = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.php', '.py', '.prisma']);
+  try {
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isFile() && codeExts.has(path.extname(entry.name).toLowerCase())) {
+        return path.relative(rootDir, full).replace(/\\/g, '/');
+      }
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !['node_modules', '.git', '.agents', 'dist', 'build', 'vendor'].includes(entry.name)) {
+        const nested = findFirstCodeFile(path.join(dirPath, entry.name), rootDir);
+        if (nested) return nested;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function scanRepoStructure(targetDir) {
+  const candidates = {
+    domain: ['src/domain', 'app/Domain', 'domain', 'src/core', 'src'],
+    services: ['src/services', 'services', 'app/Services', 'app/Actions', 'src/lib', 'lib'],
+    api: ['app/api', 'src/app/api', 'src/routes', 'src/controllers', 'app/Http/Controllers', 'app/routers', 'routes'],
+    models: ['prisma', 'src/models', 'models', 'app/Models', 'app/models', 'src/entities', 'src/schema'],
+    tests: ['tests', 'test', '__tests__', 'e2e', 'tests/Feature', 'tests/Unit'],
+  };
+
+  const dirs = {};
+  const files = {};
+  for (const [key, relList] of Object.entries(candidates)) {
+    for (const rel of relList) {
+      const full = path.join(targetDir, rel);
+      if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+        dirs[key] = rel.endsWith('/') ? rel : `${rel}/`;
+        const sample = findFirstCodeFile(full, targetDir);
+        if (sample) files[key] = sample;
+        break;
+      }
+    }
+  }
+  return { dirs, files };
 }
 
 function renderTemplate(content, context, destFile) {
