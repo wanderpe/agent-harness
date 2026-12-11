@@ -214,6 +214,27 @@ test('init (existing nextjs) detects package.json scripts for verify instead of 
   }
 });
 
+test('init (existing) pre-scans real directories and canonical files into examples/README.md', () => {
+  const dir = makeTempDir('prescan');
+  try {
+    fs.mkdirSync(path.join(dir, 'src', 'services'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'services', 'order.ts'), 'export function createOrder() {}\n');
+    fs.writeFileSync(path.join(dir, 'tests', 'order.test.ts'), 'test("ok", () => {});\n');
+
+    const res = runCli(['--stack', 'base-only', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.match(exReadme, /src\/services\/order\.ts/);
+    assert.match(exReadme, /tests\/order\.test\.ts/);
+    const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.match(agentsMd, /src\/services\//);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
 test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md adapter, stage contracts, and valid links', () => {
   const stacks = ['base-only', 'nextjs', 'laravel', 'node-typescript', 'python-fastapi'];
   for (const stack of stacks) {
