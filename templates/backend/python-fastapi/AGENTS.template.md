@@ -8,11 +8,11 @@
 - **Linter & Formatter**: Ruff, mypy
 
 ## Architecture Conventions
-- `app/api/`: Route handlers and endpoint dependencies.
+- `{{API_DIR}}`: Route handlers and endpoint dependencies.
 - `app/schemas/`: Pydantic request and response schemas.
-- `app/services/`: Business logic operations.
-- `app/models/`: SQLAlchemy ORM database models.
-- `app/core/`: Application settings, security, database session factories.
+- `{{SERVICES_DIR}}`: Business logic operations.
+- `{{MODELS_DIR}}`: SQLAlchemy ORM database models.
+- `{{CORE_DOMAIN_DIR}}`: Application settings, security, database session factories.
 
 ## Non-Negotiable Rules
 1. **Async Discipline**: Do not block the event loop; use async database drivers (e.g. `asyncpg`) and async HTTP clients.

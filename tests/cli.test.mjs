@@ -235,6 +235,140 @@ test('init (existing) pre-scans real directories and canonical files into exampl
   }
 });
 
+test('prescan safely skips unsafe markdown filenames and outside symlinks', () => {
+  const dir = makeTempDir('prescan-security');
+  const outsideDir = makeTempDir('prescan-outside');
+  try {
+    fs.mkdirSync(path.join(dir, 'src', 'services'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'services', 'bad[1].ts'), 'export const bad = 1;\n');
+    fs.writeFileSync(path.join(dir, 'src', 'services', 'validService.ts'), 'export const ok = 1;\n');
+    fs.writeFileSync(path.join(outsideDir, 'secret.ts'), 'export const secret = true;\n');
+
+    let symlinkCreated = false;
+    try {
+      fs.symlinkSync(path.join(outsideDir, 'secret.ts'), path.join(dir, 'src', 'services', '00-leak.ts'));
+      symlinkCreated = true;
+    } catch {
+      // Unprivileged Windows environments may disallow symlinks
+    }
+
+    const res = runCli(['--stack', 'base-only', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.doesNotMatch(exReadme, /bad\[1\]\.ts/);
+    if (symlinkCreated) {
+      assert.doesNotMatch(exReadme, /00-leak\.ts/);
+    }
+    assert.match(exReadme, /src\/services\/validService\.ts/);
+  } finally {
+    cleanupTempDir(dir);
+    cleanupTempDir(outsideDir);
+  }
+});
+
+test('prescan separates server routes from API client wrappers and preserves node-typescript controller dir', () => {
+  const dir = makeTempDir('prescan-node-ts');
+  try {
+    fs.mkdirSync(path.join(dir, 'src', 'routes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'controllers'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'services'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'clients'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'routes', 'orders.ts'), 'export const router = {};\n');
+    fs.writeFileSync(path.join(dir, 'src', 'controllers', 'orderController.ts'), 'export class OrderController {}\n');
+    fs.writeFileSync(path.join(dir, 'src', 'services', 'orderService.ts'), 'export class OrderService {}\n');
+    fs.writeFileSync(path.join(dir, 'src', 'clients', 'httpClient.ts'), 'export const httpClient = {};\n');
+
+    const res = runCli(['--stack', 'node-typescript', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const exReadme = fs.readFileSync(path.join(dir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.match(exReadme, /src\/clients\/httpClient\.ts/);
+    assert.match(exReadme, /src\/routes\/orders\.ts/);
+
+    const architectMd = fs.readFileSync(path.join(dir, '.agents', 'agents', 'architect', 'agent.md'), 'utf8');
+    assert.match(architectMd, /src\/controllers\//);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('prescan ranks app/Models ahead of prisma on laravel stack', () => {
+  const dir = makeTempDir('prescan-laravel');
+  try {
+    fs.mkdirSync(path.join(dir, 'app', 'Models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'app', 'Services'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'prisma'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'app', 'Models', 'User.php'), '<?php\n');
+    fs.writeFileSync(path.join(dir, 'prisma', 'schema.prisma'), '// prisma\n');
+
+    const res = runCli(['--stack', 'laravel', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    const syncScript = fs.readFileSync(path.join(dir, '.agents', 'scripts', 'sync-catalogs.php'), 'utf8');
+    assert.match(syncScript, /app\/Models/);
+    assert.doesNotMatch(syncScript, /prisma/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('prescan handles python-fastapi app/services, skips conftest.py, and falls back from empty tests/ to e2e/', () => {
+  const pyDir = makeTempDir('prescan-fastapi');
+  const e2eDir = makeTempDir('prescan-e2e');
+  try {
+    fs.mkdirSync(path.join(pyDir, 'app', 'services'), { recursive: true });
+    fs.mkdirSync(path.join(pyDir, 'tests', 'unit'), { recursive: true });
+    fs.writeFileSync(path.join(pyDir, 'app', 'services', 'billing.py'), 'def bill(): pass\n');
+    fs.writeFileSync(path.join(pyDir, 'tests', 'conftest.py'), 'import pytest\n');
+    fs.writeFileSync(path.join(pyDir, 'tests', 'unit', 'test_app.py'), 'def test_ok(): assert True\n');
+
+    const pyRes = runCli(['--stack', 'python-fastapi', '--mode', 'existing', '--adapters', 'none'], pyDir);
+    assert.equal(pyRes.status, 0, pyRes.stderr);
+
+    const pyAgents = fs.readFileSync(path.join(pyDir, 'AGENTS.md'), 'utf8');
+    assert.match(pyAgents, /app\/services\//);
+    const pyEx = fs.readFileSync(path.join(pyDir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.doesNotMatch(pyEx, /conftest\.py/);
+    assert.match(pyEx, /tests\/unit\/test_app\.py/);
+
+    fs.mkdirSync(path.join(e2eDir, 'tests'), { recursive: true });
+    fs.mkdirSync(path.join(e2eDir, 'e2e'), { recursive: true });
+    fs.writeFileSync(path.join(e2eDir, 'e2e', 'checkout.spec.ts'), 'test("ok", () => {});\n');
+
+    const e2eRes = runCli(['--stack', 'base-only', '--mode', 'existing', '--adapters', 'none'], e2eDir);
+    assert.equal(e2eRes.status, 0, e2eRes.stderr);
+    const e2eEx = fs.readFileSync(path.join(e2eDir, '.agents', 'examples', 'README.md'), 'utf8');
+    assert.match(e2eEx, /e2e\/checkout\.spec\.ts/);
+  } finally {
+    cleanupTempDir(pyDir);
+    cleanupTempDir(e2eDir);
+  }
+});
+
+test('prescan updates nextjs AGENTS.md conventions and update --dry-run succeeds without writing', () => {
+  const dir = makeTempDir('prescan-nextjs');
+  try {
+    fs.mkdirSync(path.join(dir, 'src', 'app', 'api'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src', 'services'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'app', 'api', 'route.ts'), 'export async function GET() {}\n');
+    fs.writeFileSync(path.join(dir, 'src', 'services', 'auth.ts'), 'export const login = () => {};\n');
+
+    const initRes = runCli(['--stack', 'nextjs', '--mode', 'existing', '--adapters', 'none'], dir);
+    assert.equal(initRes.status, 0, initRes.stderr);
+
+    const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.match(agentsMd, /src\/app\/api\//);
+    assert.match(agentsMd, /src\/services\//);
+
+    const dryRes = runCli(['update', '--dry-run'], dir);
+    assert.equal(dryRes.status, 0, dryRes.stderr);
+    assert.match(dryRes.stdout, /DRY RUN/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
 test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md adapter, stage contracts, and valid links', () => {
   const stacks = ['base-only', 'nextjs', 'laravel', 'node-typescript', 'python-fastapi'];
   for (const stack of stacks) {

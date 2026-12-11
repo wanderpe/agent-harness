@@ -9,10 +9,10 @@
 - **Testing**: Playwright (E2E), Vitest / React Testing Library (Unit)
 
 ## Architecture Conventions
-- `app/`: Routing, Layouts, Server Components, Route Handlers.
+- `{{API_DIR}}`: Routing, Layouts, Server Components, Route Handlers.
 - `components/ui/`: Atomic, reusable UI primitives (shadcn).
 - `components/features/`: Feature-scoped composite components.
-- `services/` or `lib/api/`: API client services, fetch wrappers, and token management.
+- `{{SERVICES_DIR}}`: API client services, fetch wrappers, and token management.
 - `hooks/`: Custom client-side reusable hooks.
 
 ## Non-Negotiable Rules

@@ -8,10 +8,10 @@
 - **Validation**: Zod / TypeBox
 
 ## Architecture Conventions
-- `src/domain/`: Pure business logic, entities, value objects (framework-agnostic).
-- `src/application/`: Use cases, services, DTOs.
-- `src/infrastructure/`: Repositories, database clients, third-party adapters.
-- `src/interfaces/`: HTTP controllers, middlewares, CLI commands.
+- `{{CORE_DOMAIN_DIR}}`: Pure business logic, entities, value objects (framework-agnostic).
+- `{{SERVICES_DIR}}`: Use cases, services, DTOs.
+- `{{MODELS_DIR}}`: Repositories, database models/schemas, third-party adapters.
+- `{{API_DIR}}`: HTTP routes/controllers, middlewares, CLI commands.
 
 ## Non-Negotiable Rules
 1. **Strict TypeScript**: `noImplicitAny: true`, `strict: true`. No unvetted `any` casts.

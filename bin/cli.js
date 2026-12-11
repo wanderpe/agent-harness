@@ -61,7 +61,8 @@ const STACKS = {
   }
 };
 
-function buildTemplateContext(targetDir, projectName, stack) {
+function buildTemplateContext(targetDir, projectName, stack, options = {}) {
+  const { includeSamples = false } = options;
   const slug = projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app';
   const isoNow = new Date().toISOString();
 
@@ -189,7 +190,7 @@ function buildTemplateContext(targetDir, projectName, stack) {
   };
 
   const d = stackDefaults[stack] || stackDefaults['base-only'];
-  const scanned = scanRepoStructure(targetDir);
+  const scanned = scanRepoStructure(targetDir, stack, { includeSamples });
   const flags = {
     HAS_TENANCY: false,
     IS_OOP: stack === 'laravel',
@@ -200,7 +201,8 @@ function buildTemplateContext(targetDir, projectName, stack) {
     ...d,
     ...(scanned.dirs.domain ? { CORE_DOMAIN_DIR: scanned.dirs.domain } : {}),
     ...(scanned.dirs.services ? { SERVICES_DIR: scanned.dirs.services, SERVICE_DIR: scanned.dirs.services } : {}),
-    ...(scanned.dirs.api ? { API_DIR: scanned.dirs.api, CONTROLLER_DIR: scanned.dirs.api } : {}),
+    ...(scanned.dirs.api ? { API_DIR: scanned.dirs.api } : {}),
+    ...(scanned.dirs.controllers ? { CONTROLLER_DIR: scanned.dirs.controllers } : (scanned.dirs.api ? { CONTROLLER_DIR: scanned.dirs.api } : {})),
     ...(scanned.dirs.models ? { MODELS_DIR: scanned.dirs.models, MODEL_DIR: scanned.dirs.models } : {}),
   };
 
@@ -222,7 +224,7 @@ function buildTemplateContext(targetDir, projectName, stack) {
     '{{TENANCY_RULE}}': 'Enforce tenant isolation on every query and mutation',
     '{{TEST_INVARIANTS}}': 'Test happy paths, boundary/malformed inputs, and regression guards',
     '{{CANONICAL_FEATURE_FILE}}': scanned.files.api || '<e.g. src/app/... or app/Http/Controllers/...>',
-    '{{CANONICAL_API_FILE}}': scanned.files.api || '<e.g. src/services/api.ts or app/Services/...>',
+    '{{CANONICAL_API_FILE}}': scanned.files.apiClient || '<e.g. src/services/api.ts or lib/api.ts>',
     '{{CANONICAL_SERVICE_FILE}}': scanned.files.services || '<e.g. src/services/... or app/Actions/...>',
     '{{CANONICAL_MODEL_FILE}}': scanned.files.models || '<e.g. prisma/schema.prisma or app/Models/...>',
     '{{CANONICAL_TEST_FILE}}': scanned.files.tests || '<e.g. tests/Feature/... or e2e/...>',
@@ -232,45 +234,172 @@ function buildTemplateContext(targetDir, projectName, stack) {
   return { replacements, flags };
 }
 
-function findFirstCodeFile(dirPath, rootDir) {
-  const codeExts = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.php', '.py', '.prisma']);
+function isSafeMarkdownCellPath(relPath) {
+  return Boolean(relPath) && !/[\r\n|`[\]<>{}\\]/.test(relPath);
+}
+
+function resolveInsideRealRoot(candidatePath, realRoot) {
   try {
-    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue;
-      const full = path.join(dirPath, entry.name);
-      if (entry.isFile() && codeExts.has(path.extname(entry.name).toLowerCase())) {
-        return path.relative(rootDir, full).replace(/\\/g, '/');
-      }
+    const realCandidate = fs.realpathSync(candidatePath);
+    const rel = path.relative(realRoot, realCandidate);
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      return realCandidate;
     }
-    for (const entry of entries) {
-      if (entry.isDirectory() && !['node_modules', '.git', '.agents', 'dist', 'build', 'vendor'].includes(entry.name)) {
-        const nested = findFirstCodeFile(path.join(dirPath, entry.name), rootDir);
-        if (nested) return nested;
-      }
+  } catch (err) {
+    if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(err.code)) {
+      throw err;
     }
-  } catch (e) {}
+  }
   return null;
 }
 
-function scanRepoStructure(targetDir) {
-  const candidates = {
+function tryStatDir(dirPath) {
+  try {
+    return fs.statSync(dirPath).isDirectory();
+  } catch (err) {
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(err.code)) {
+      return false;
+    }
+    throw err;
+  }
+}
+
+function isTestFileName(name, stack) {
+  const lower = name.toLowerCase();
+  if (lower === 'conftest.py' || /^(setup|helper|helpers|fixture|fixtures)\./i.test(lower)) return false;
+  if (stack === 'python-fastapi') return /^test_.*\.py$|_test\.py$/i.test(name);
+  if (stack === 'laravel') return /Test\.php$/i.test(name);
+  return /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(name) || /^test-.*\.(js|cjs|mjs|ts)$/i.test(name);
+}
+
+function isApiClientFileName(name) {
+  return /(api|client|fetch|http)/i.test(name) && !/\.(test|spec)\./i.test(name);
+}
+
+function findFirstCodeFile(dirPath, realRoot, predicate = null) {
+  const codeExts = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.php', '.py', '.prisma']);
+  const realDir = resolveInsideRealRoot(dirPath, realRoot);
+  if (!realDir) return null;
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync(realDir, { withFileTypes: true });
+  } catch (err) {
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(err.code)) return null;
+    throw err;
+  }
+
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const full = path.join(realDir, entry.name);
+    const realFile = resolveInsideRealRoot(full, realRoot);
+    if (!realFile) continue;
+    try {
+      if (!fs.statSync(realFile).isFile()) continue;
+    } catch (err) {
+      continue;
+    }
+    if (!codeExts.has(path.extname(entry.name).toLowerCase())) continue;
+    if (predicate && !predicate(entry.name, realFile)) continue;
+    const rel = path.relative(realRoot, realFile).split(path.sep).join('/');
+    if (isSafeMarkdownCellPath(rel)) return rel;
+  }
+
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    if (['node_modules', '.git', '.agents', 'dist', 'build', 'vendor', '__pycache__'].includes(entry.name)) continue;
+    const sub = path.join(realDir, entry.name);
+    const realSub = resolveInsideRealRoot(sub, realRoot);
+    if (!realSub || !tryStatDir(realSub)) continue;
+    const nested = findFirstCodeFile(realSub, realRoot, predicate);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function getStackCandidates(stack) {
+  const byStack = {
+    laravel: {
+      domain: ['app/Domain', 'app/Actions', 'src/domain', 'app'],
+      services: ['app/Services', 'app/Actions', 'services', 'lib'],
+      api: ['app/Http/Controllers', 'routes', 'app/api'],
+      controllers: ['app/Http/Controllers'],
+      apiClient: ['resources/js/services', 'resources/js/lib', 'resources/js/api'],
+      models: ['app/Models', 'models', 'prisma'],
+      tests: ['tests/Feature', 'tests/Unit', 'tests', 'e2e'],
+    },
+    'python-fastapi': {
+      domain: ['app/domain', 'domain', 'src/domain', 'src/core'],
+      services: ['app/services', 'src/services', 'services', 'src/lib', 'lib'],
+      api: ['app/api', 'app/routers', 'src/routes', 'routes'],
+      controllers: ['app/api', 'app/routers'],
+      apiClient: ['app/clients', 'src/clients'],
+      models: ['app/models', 'models', 'src/models', 'src/schema'],
+      tests: ['tests', 'test'],
+    },
+    nextjs: {
+      domain: ['src/domain', 'domain', 'src/core', 'src'],
+      services: ['src/services', 'services', 'src/lib', 'lib', 'actions'],
+      api: ['app/api', 'src/app/api', 'app', 'src/app', 'src/routes'],
+      controllers: ['app/api', 'src/app/api'],
+      apiClient: ['services', 'src/services', 'lib/api', 'src/lib/api', 'lib', 'src/lib'],
+      models: ['prisma', 'models', 'src/models', 'src/schema'],
+      tests: ['e2e', 'tests', '__tests__', 'test'],
+    },
+    'node-typescript': {
+      domain: ['src/domain', 'domain', 'src/core', 'src'],
+      services: ['src/services', 'src/application', 'services', 'src/lib', 'lib'],
+      api: ['src/routes', 'src/interfaces', 'src/controllers', 'routes'],
+      controllers: ['src/controllers', 'src/interfaces'],
+      apiClient: ['src/clients', 'src/services'],
+      models: ['prisma', 'src/models', 'src/entities', 'src/schema', 'models'],
+      tests: ['tests', 'test', '__tests__', 'e2e'],
+    },
+  };
+  return byStack[stack] || {
     domain: ['src/domain', 'app/Domain', 'domain', 'src/core', 'src'],
-    services: ['src/services', 'services', 'app/Services', 'app/Actions', 'src/lib', 'lib'],
+    services: ['src/services', 'app/Services', 'app/services', 'services', 'src/lib', 'lib'],
     api: ['app/api', 'src/app/api', 'src/routes', 'src/controllers', 'app/Http/Controllers', 'app/routers', 'routes'],
-    models: ['prisma', 'src/models', 'models', 'app/Models', 'app/models', 'src/entities', 'src/schema'],
+    controllers: ['src/controllers', 'app/Http/Controllers', 'app/api'],
+    apiClient: ['src/services', 'services', 'src/lib', 'lib'],
+    models: ['prisma', 'app/Models', 'app/models', 'src/models', 'models', 'src/entities', 'src/schema'],
     tests: ['tests', 'test', '__tests__', 'e2e', 'tests/Feature', 'tests/Unit'],
   };
+}
 
+function scanRepoStructure(targetDir, stack = 'base-only', options = {}) {
+  const { includeSamples = false } = options;
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(targetDir);
+  } catch {
+    return { dirs: {}, files: {} };
+  }
+
+  const candidates = getStackCandidates(stack);
   const dirs = {};
   const files = {};
+  const sampleKeys = new Set(['services', 'api', 'apiClient', 'models', 'tests']);
+
   for (const [key, relList] of Object.entries(candidates)) {
     for (const rel of relList) {
-      const full = path.join(targetDir, rel);
-      if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+      const full = path.join(realRoot, rel);
+      const realCandidate = resolveInsideRealRoot(full, realRoot);
+      if (!realCandidate || !tryStatDir(realCandidate)) continue;
+
+      if (!dirs[key]) {
         dirs[key] = rel.endsWith('/') ? rel : `${rel}/`;
-        const sample = findFirstCodeFile(full, targetDir);
+      }
+      if (includeSamples && sampleKeys.has(key) && !files[key]) {
+        const predicate = key === 'tests'
+          ? (name) => isTestFileName(name, stack)
+          : key === 'apiClient'
+            ? (name) => isApiClientFileName(name)
+            : null;
+        const sample = findFirstCodeFile(realCandidate, realRoot, predicate);
         if (sample) files[key] = sample;
+      }
+      if (dirs[key] && (!includeSamples || !sampleKeys.has(key) || files[key])) {
         break;
       }
     }
@@ -591,7 +720,9 @@ async function handleInit(args) {
 
   console.log(`\n${c.blue}→ Installing harness for:${c.reset} ${c.bold}${selectedStacks.map(s => STACKS[s].name).join(' + ')}${c.reset} ${c.gray}(mode: ${standardsMode})${c.reset}`);
 
-  const replacements = buildTemplateContext(targetDir, projectName, chosenStack);
+  const replacements = buildTemplateContext(targetDir, projectName, chosenStack, {
+    includeSamples: standardsMode === 'existing',
+  });
 
   // 1. Install Base Harness
   const baseSource = path.join(TEMPLATES_ROOT, '_base', '.agents');
@@ -1234,22 +1365,16 @@ function handleUpdate(args) {
     console.log(`${c.yellow}→ DRY RUN — no files will be modified.${c.reset}\n`);
   }
 
-  const replacements = buildTemplateContext(targetDir, projectName, stack);
-
-  const baseAgentsSrc = path.join(TEMPLATES_ROOT, '_base', '.agents');
-  const stackAgentsSrc = (STACKS[stack].path && fs.existsSync(path.join(STACKS[stack].path, '.agents')))
-    ? path.join(STACKS[stack].path, '.agents')
-    : null;
-
-  // Managed directories (safe to refresh from templates)
-  const managedDirs = ['agents', 'skills', 'scripts', 'templates', 'workflows'];
-  const managedFiles = ['context-policy.template.md', 'master-agent.md'];
-
-  // User-owned directories/files (ONLY add missing files, NEVER overwrite user edits)
-  const preservedDirs = ['memory', 'rules', 'examples'];
-  const preservedFiles = ['memory.template.md', 'MEMORY_ARCHIVE.template.md'];
-
   if (!dryRun) {
+    const replacements = buildTemplateContext(targetDir, projectName, stack, { includeSamples: false });
+    const baseAgentsSrc = path.join(TEMPLATES_ROOT, '_base', '.agents');
+    const stackAgentsSrc = (STACKS[stack].path && fs.existsSync(path.join(STACKS[stack].path, '.agents')))
+      ? path.join(STACKS[stack].path, '.agents')
+      : null;
+    const managedDirs = ['agents', 'skills', 'scripts', 'templates', 'workflows'];
+    const managedFiles = ['context-policy.template.md', 'master-agent.md'];
+    const preservedDirs = ['memory', 'rules', 'examples'];
+    const preservedFiles = ['memory.template.md', 'MEMORY_ARCHIVE.template.md'];
     managedDirs.forEach(dir => {
       const baseSrc = path.join(baseAgentsSrc, dir);
       if (fs.existsSync(baseSrc)) {
