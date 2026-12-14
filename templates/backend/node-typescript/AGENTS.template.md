@@ -24,6 +24,13 @@
 - **`SMALL` Fast-Path:** 1–2 files, no schema/auth/payment/API changes -> skip `.agent-work/` & `manage-state.ts`; fix, test, run `npx create-agent-harness verify`.
 - **`MEDIUM` / `LARGE`:** Follow `.agents/workflows/multiple-agent-workflow.md`. Auth, payments, migrations, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
 
+## Workflow Routing
+| Task Type | Workflow | Command |
+| :--- | :--- | :--- |
+| Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
+| Live API / Postman audit & fix | [api-test-and-hotfix.md](.agents/workflows/api-test-and-hotfix.md) | `/api-test-and-hotfix` |
+| Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
+
 ## Quick Commands
 - Dev: `npm run dev`
 - Build: `npm run build`

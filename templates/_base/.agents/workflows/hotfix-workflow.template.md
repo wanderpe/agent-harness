@@ -1,7 +1,7 @@
+---
+description: Fast-track hotfix workflow for production bugs, crashes, regressions, and security patches.
+---
 <!-- TEMPLATE_VERSION: 2.1.0 -->
----
-description: Fast-track, token-optimized hotfix state graph workflow for critical bugs, crashes, regressions, and security patches.
----
 
 # Fast-Track Hotfix State Graph Workflow
 

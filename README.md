@@ -144,7 +144,7 @@ your-project/
     ├── scripts/                        # Deterministic state & artifact validation scripts
     ├── skills/                         # Built-in curated skills (budgeted <= 2,200 tok/turn)
     ├── templates/                      # Markdown templates for .agent-work/ artifacts
-    └── workflows/                      # multiple-agent-workflow.md, hotfix-workflow.md, etc.
+    └── workflows/                      # multiple-agent-workflow.md, hotfix-workflow.md, live/api-test-and-hotfix.md
 ```
 
 *(Note: Add `.agent-work/` to your `.gitignore` so task scratch state and logs are not committed to pull requests.)*
@@ -221,7 +221,7 @@ npx create-agent-harness add-skill retro
 
 ```json
 {
-  "version": "1.5.0",
+  "version": "1.6.3",
   "stack": "node-typescript",
   "standardsMode": "existing",
   "adapters": ["antigravity", "codex", "claude", "cursor", "copilot"],

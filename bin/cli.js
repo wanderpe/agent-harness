@@ -752,7 +752,7 @@ async function handleInit(args) {
     }
   }
 
-  // 3. Overlay Stack Templates (primary full overlay, secondary Smart-Zone guarded)
+  // 3. Overlay Stack Templates (primary full overlay + secondary non-skill overlays, then workflow wrappers, then budget-safe secondary skills)
   selectedStacks.forEach((st, idx) => {
     if (!STACKS[st].path || !fs.existsSync(STACKS[st].path)) return;
     const stackAgentsSource = path.join(STACKS[st].path, '.agents');
@@ -771,15 +771,21 @@ async function handleInit(args) {
         copyRecursiveSync(srcSub, path.join(targetAgentsDir, sub), replacements);
       }
     }
-    const secSkills = path.join(stackAgentsSource, 'skills');
-    if (fs.existsSync(secSkills)) {
-      for (const sk of fs.readdirSync(secSkills)) {
-        const skDir = path.join(secSkills, sk);
-        if (!fs.statSync(skDir).isDirectory()) continue;
-        const { estSkillTokens } = measureSkillTokens(targetAgentsDir);
-        if (estSkillTokens <= 1900) {
-          copyRecursiveSync(skDir, path.join(targetAgentsDir, 'skills', sk), replacements);
-        }
+  });
+
+  syncWorkflowSkills(targetAgentsDir);
+
+  selectedStacks.slice(1).forEach((st) => {
+    if (!STACKS[st].path || !fs.existsSync(STACKS[st].path)) return;
+    const secSkills = path.join(STACKS[st].path, '.agents', 'skills');
+    if (!fs.existsSync(secSkills)) return;
+    for (const sk of fs.readdirSync(secSkills)) {
+      const skDir = path.join(secSkills, sk);
+      if (!fs.statSync(skDir).isDirectory()) continue;
+      const currentTokens = measureSkillTokens(targetAgentsDir).estSkillTokens;
+      const candidateTokens = measureSingleSkillTokens(path.join(skDir, 'SKILL.md'));
+      if (currentTokens + candidateTokens <= 1950) {
+        copyRecursiveSync(skDir, path.join(targetAgentsDir, 'skills', sk), replacements);
       }
     }
   });
@@ -904,7 +910,7 @@ async function handleInit(args) {
   console.log(`  ${c.cyan}.agents/agents/${c.reset}              - 6 core role definitions`);
   console.log(`  ${c.cyan}.agents/memory/${c.reset}              - Tiered memory & system conventions`);
   console.log(`  ${c.cyan}.agents/examples/${c.reset}            - Canonical Golden Examples (Day-0 / model-independent baseline)`);
-  console.log(`  ${c.cyan}.agents/workflows/${c.reset}           - Multi-agent and hotfix pipelines`);
+  console.log(`  ${c.cyan}.agents/workflows/${c.reset}           - Pipelines (exposed as slash-command skills in .agents/skills/, .claude/skills, .cursor/skills)`);
   console.log(`  ${c.cyan}.agents/rules/${c.reset}               - Engineering & QA test standards`);
   console.log(`  ${c.cyan}.agents/skills/${c.reset}              - Lean built-in Caveman (5) + Engineering (8) + stack skills`);
   console.log(`  ${c.cyan}AGENTS.md${c.reset}                    - Universal root entrypoint (Antigravity, Codex, OpenCode)`);
@@ -1018,6 +1024,129 @@ async function handleInit(args) {
   console.log('');
 }
 
+const WORKFLOW_WRAPPER_MARKER = '<!-- generated-workflow-skill -->';
+const DEPRECATED_WORKFLOWS = [
+  'caveman-adapter.md',
+  'create-pr.md',
+  'frontend-engineer.md',
+  'backend-engineer.md',
+  'code-review.md',
+  'strict-feature.md',
+];
+
+function pruneDeprecatedWorkflows(agentsDir) {
+  const workflowsDir = path.join(agentsDir, 'workflows');
+  const skillsDir = path.join(agentsDir, 'skills');
+  for (const file of DEPRECATED_WORKFLOWS) {
+    const wfPath = path.join(workflowsDir, file);
+    if (fs.existsSync(wfPath)) {
+      fs.unlinkSync(wfPath);
+    }
+    const slug = path.basename(file, '.md');
+    for (const candidate of [slug, `${slug}-workflow`]) {
+      const skillDir = path.join(skillsDir, candidate);
+      const skillMd = path.join(skillDir, 'SKILL.md');
+      if (isGeneratedWorkflowSkill(skillMd)) {
+        fs.rmSync(skillDir, { recursive: true, force: true });
+      }
+    }
+  }
+}
+
+function parseWorkflowFrontmatter(raw) {
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!m) {
+    return { hasFrontmatter: false, description: '', disableModelInvocation: false };
+  }
+  const fm = m[1];
+  const descMatch = fm.match(/^description:[ \t]*(.*)$/m);
+  let description = descMatch ? descMatch[1].trim() : '';
+  if (
+    description.length >= 2 &&
+    ((description.startsWith('"') && description.endsWith('"')) ||
+      (description.startsWith("'") && description.endsWith("'")))
+  ) {
+    description = description.slice(1, -1).trim();
+  }
+  const disableModelInvocation = /^disable-model-invocation:[ \t]*true\b/mi.test(fm);
+  return { hasFrontmatter: true, description, disableModelInvocation };
+}
+
+function isGeneratedWorkflowSkill(skillMdPath) {
+  if (!fs.existsSync(skillMdPath)) return false;
+  return fs.readFileSync(skillMdPath, 'utf8').includes(WORKFLOW_WRAPPER_MARKER);
+}
+
+function resolveWorkflowSkillName(skillsDir, slug) {
+  const direct = path.join(skillsDir, slug, 'SKILL.md');
+  if (!fs.existsSync(direct) || isGeneratedWorkflowSkill(direct)) {
+    return slug;
+  }
+  const suffixed = `${slug}-workflow`;
+  const alt = path.join(skillsDir, suffixed, 'SKILL.md');
+  if (!fs.existsSync(alt) || isGeneratedWorkflowSkill(alt)) {
+    return suffixed;
+  }
+  return null;
+}
+
+function syncWorkflowSkills(agentsDir) {
+  const workflowsDir = path.join(agentsDir, 'workflows');
+  if (!fs.existsSync(workflowsDir)) return [];
+
+  const skillsDir = path.join(agentsDir, 'skills');
+  if (!fs.existsSync(skillsDir)) {
+    fs.mkdirSync(skillsDir, { recursive: true });
+  }
+
+  const workflowFiles = fs.readdirSync(workflowsDir)
+    .filter(f => f.endsWith('.md') && fs.statSync(path.join(workflowsDir, f)).isFile())
+    .sort();
+
+  const synced = [];
+  for (const file of workflowFiles) {
+    const slug = path.basename(file, '.md');
+    const raw = fs.readFileSync(path.join(workflowsDir, file), 'utf8');
+    const { description, disableModelInvocation } = parseWorkflowFrontmatter(raw);
+    let desc = description;
+    if (!desc) {
+      const headingMatch = raw.match(/^#\s+(.+)$/m);
+      desc = headingMatch ? headingMatch[1].trim() : `Run the ${slug} workflow.`;
+    }
+
+    const skillName = resolveWorkflowSkillName(skillsDir, slug);
+    if (!skillName) continue;
+
+    const destDir = path.join(skillsDir, skillName);
+    if (!fs.existsSync(destDir)) {
+      fs.mkdirSync(destDir, { recursive: true });
+    }
+
+    const lines = [
+      '---',
+      `name: ${skillName}`,
+      `description: ${JSON.stringify(desc)}`,
+    ];
+    if (disableModelInvocation) {
+      lines.push('disable-model-invocation: true');
+    }
+    lines.push('---', WORKFLOW_WRAPPER_MARKER, `Read and follow \`.agents/workflows/${file}\` exactly.`, '');
+
+    fs.writeFileSync(path.join(destDir, 'SKILL.md'), lines.join('\n'), 'utf8');
+    synced.push({ workflow: file, skill: skillName, manualOnly: disableModelInvocation });
+  }
+  return synced;
+}
+
+function measureSingleSkillTokens(skillMdPath) {
+  if (!fs.existsSync(skillMdPath)) return 0;
+  const raw = fs.readFileSync(skillMdPath, 'utf8');
+  const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
+  if (!m) return 0;
+  if (/^disable-model-invocation:[ \t]*true\b/mi.test(m[1])) return 0;
+  return Math.round(m[1].length / 4);
+}
+
 function collectInstalledSkills(agentsDir) {
   const skillsDir = path.join(agentsDir, 'skills');
   if (!fs.existsSync(skillsDir)) return [];
@@ -1029,16 +1158,23 @@ function collectInstalledSkills(agentsDir) {
 function measureSkillTokens(agentsDir) {
   const skillsDir = path.join(agentsDir, 'skills');
   let skillCount = 0;
+  let manualOnlyCount = 0;
   let fmChars = 0;
   if (fs.existsSync(skillsDir)) {
     for (const d of collectInstalledSkills(agentsDir)) {
       skillCount++;
       const raw = fs.readFileSync(path.join(skillsDir, d, 'SKILL.md'), 'utf8');
       const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
-      if (m) fmChars += m[1].length;
+      if (m) {
+        if (/^disable-model-invocation:[ \t]*true\b/mi.test(m[1])) {
+          manualOnlyCount++;
+        } else {
+          fmChars += m[1].length;
+        }
+      }
     }
   }
-  return { skillCount, estSkillTokens: Math.round(fmChars / 4) };
+  return { skillCount, manualOnlyCount, estSkillTokens: Math.round(fmChars / 4) };
 }
 
 function auditMcpConfigs(targetDir, config) {
@@ -1228,28 +1364,14 @@ function handleDoctor() {
 
   // 3. Smart-Zone Context Budget (Always-Loaded Skill Metadata)
   console.log(`\n${c.bold}3. Smart-Zone Context Budget${c.reset}`);
-  const skillsDir = path.join(agentsDir, 'skills');
-  let skillCount = 0;
-  let fmChars = 0;
-  if (fs.existsSync(skillsDir)) {
-    const dirs = fs.readdirSync(skillsDir).filter(f => fs.statSync(path.join(skillsDir, f)).isDirectory());
-    dirs.forEach(d => {
-      const md = path.join(skillsDir, d, 'SKILL.md');
-      if (fs.existsSync(md)) {
-        skillCount++;
-        const raw = fs.readFileSync(md, 'utf8');
-        const m = raw.match(/^---\r?\n([\s\S]+?)\r?\n---/);
-        if (m) fmChars += m[1].length;
-      }
-    });
-  }
-  const estSkillTokens = Math.round(fmChars / 4);
+  const { skillCount, manualOnlyCount, estSkillTokens } = measureSkillTokens(agentsDir);
+  const manualNote = manualOnlyCount > 0 ? `, ${manualOnlyCount} manual-only` : '';
   if (estSkillTokens <= 2000) {
-    pass(`${skillCount} skills (~${estSkillTokens} always-loaded tokens/turn — Smart Zone healthy)`);
+    pass(`${skillCount} skills (~${estSkillTokens} always-loaded tokens/turn${manualNote} — Smart Zone healthy)`);
   } else if (estSkillTokens <= 3000) {
-    warn(`${skillCount} skills (~${estSkillTokens} tokens/turn — getting heavy; prune unused skills)`);
+    warn(`${skillCount} skills (~${estSkillTokens} tokens/turn${manualNote} — getting heavy; prune unused skills)`);
   } else {
-    fail(`${skillCount} skills (~${estSkillTokens} tokens/turn — context bloat risk! Prune unused skills)`);
+    fail(`${skillCount} skills (~${estSkillTokens} tokens/turn${manualNote} — context bloat risk! Prune unused skills)`);
   }
 
   // 4. Cross-Agent Adapter Integrity
@@ -1296,6 +1418,39 @@ function handleDoctor() {
     brokenLinks.forEach(({ source, target }) => {
       warn(`Broken link in ${source} -> ${target}`);
     });
+  }
+
+  const workflowsDir = path.join(agentsDir, 'workflows');
+  const workflowFiles = fs.existsSync(workflowsDir)
+    ? fs.readdirSync(workflowsDir)
+      .filter(f => f.endsWith('.md') && fs.statSync(path.join(workflowsDir, f)).isFile())
+      .sort()
+    : [];
+  let workflowIssues = 0;
+  for (const wf of workflowFiles) {
+    const wfRaw = fs.readFileSync(path.join(workflowsDir, wf), 'utf8');
+    const parsed = parseWorkflowFrontmatter(wfRaw);
+    if (!parsed.hasFrontmatter || !parsed.description) {
+      workflowIssues++;
+      warn(`Workflow .agents/workflows/${wf} missing leading YAML frontmatter description`);
+    }
+    const slug = path.basename(wf, '.md');
+    const candidates = [
+      path.join(agentsDir, 'skills', slug, 'SKILL.md'),
+      path.join(agentsDir, 'skills', `${slug}-workflow`, 'SKILL.md'),
+    ];
+    const hasWrapper = candidates.some(p => {
+      if (!fs.existsSync(p)) return false;
+      const body = fs.readFileSync(p, 'utf8');
+      return body.includes(`.agents/workflows/${wf}`);
+    });
+    if (!hasWrapper) {
+      workflowIssues++;
+      warn(`Workflow ${wf} missing discoverable skill wrapper — run ${c.cyan}npx create-agent-harness update${c.reset}`);
+    }
+  }
+  if (workflowFiles.length > 0 && workflowIssues === 0) {
+    pass(`All ${workflowFiles.length} workflow(s) have valid frontmatter and discoverable skill wrappers`);
   }
 
   // 7. Tool Registry & Secret Hygiene
@@ -1400,6 +1555,9 @@ function handleUpdate(args) {
         }
       }
     });
+
+    pruneDeprecatedWorkflows(targetAgentsDir);
+    syncWorkflowSkills(targetAgentsDir);
 
     preservedDirs.forEach(dir => {
       const baseSrc = path.join(baseAgentsSrc, dir);

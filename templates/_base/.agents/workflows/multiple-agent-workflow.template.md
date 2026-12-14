@@ -1,7 +1,7 @@
+---
+description: Staged multi-agent workflow for MEDIUM/LARGE features, refactors, and migrations.
+---
 <!-- TEMPLATE_VERSION: 2.2.0 -->
----
-description: In-House Micro-LangGraph Multi-Agent State Machine with Task Complexity Routing, Deterministic Code Gates, Context Boundaries, and Strict User Gating.
----
 
 # In-House Micro-LangGraph Multi-Agent Feature Workflow
 

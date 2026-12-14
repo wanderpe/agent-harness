@@ -380,6 +380,7 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
       const agentsMd = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
       const lineCount = agentsMd.split(/\r?\n/).length;
       assert.ok(lineCount <= 65, `${stack} AGENTS.md too long: ${lineCount} lines`);
+      assert.match(agentsMd, /## Workflow Routing/, `${stack} AGENTS.md missing ## Workflow Routing`);
       assert.equal(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8').trim(), '@AGENTS.md');
 
       const agentsDir = path.join(dir, '.agents', 'agents');
@@ -390,6 +391,36 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
         assert.match(md, /### Do NOT load/, `${stack}/${role} missing ### Do NOT load`);
         assert.match(md, /### Check/, `${stack}/${role} missing ### Check`);
         assert.ok(!/\{\{[A-Z0-9_/#]+\}\}|\{\{#IF [^}]+\}\}/.test(md), `${stack}/${role}/agent.md has unreplaced placeholder`);
+      }
+
+      const workflowsDir = path.join(dir, '.agents', 'workflows');
+      const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
+      const expectedWorkflows = {
+        'base-only': ['hotfix-workflow.md', 'multiple-agent-workflow.md'],
+        'nextjs': ['hotfix-workflow.md', 'live-test-and-hotfix.md', 'multiple-agent-workflow.md'],
+        'laravel': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md'],
+        'node-typescript': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md'],
+        'python-fastapi': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md'],
+      };
+      const actualWorkflows = fs.readdirSync(workflowsDir).filter(f => f.endsWith('.md')).sort();
+      assert.deepEqual(actualWorkflows, expectedWorkflows[stack], `${stack} workflows mismatch`);
+      for (const wf of actualWorkflows) {
+        const wfMd = fs.readFileSync(path.join(workflowsDir, wf), 'utf8');
+        assert.ok(wfMd.startsWith('---\n') || wfMd.startsWith('---\r\n'), `${stack}/${wf} must start with YAML frontmatter`);
+        assert.match(wfMd, /^---\r?\n[\s\S]*?^description:[ \t]*\S/m, `${stack}/${wf} missing non-empty description`);
+
+        const slug = path.basename(wf, '.md');
+        const direct = path.join(dir, '.agents', 'skills', slug, 'SKILL.md');
+        const suffixed = path.join(dir, '.agents', 'skills', `${slug}-workflow`, 'SKILL.md');
+        const wrapperPath = fs.existsSync(direct) && fs.readFileSync(direct, 'utf8').includes('<!-- generated-workflow-skill -->')
+          ? direct
+          : suffixed;
+        assert.ok(fs.existsSync(wrapperPath), `${stack}/${wf} missing generated wrapper skill`);
+        const wrapperMd = fs.readFileSync(wrapperPath, 'utf8');
+        assert.ok(wrapperMd.includes('<!-- generated-workflow-skill -->'), `${stack}/${wf} wrapper missing marker`);
+        assert.ok(wrapperMd.includes(`.agents/workflows/${wf}`), `${stack}/${wf} wrapper must point to workflow file`);
+        const wrapperSkillName = path.basename(path.dirname(wrapperPath));
+        assert.ok(cfg.registry.skills.includes(wrapperSkillName), `${stack} config.registry.skills missing ${wrapperSkillName}`);
       }
 
       for (const rel of [
@@ -406,6 +437,8 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
 
       const docRes = runCli(['doctor'], dir);
       assert.equal(docRes.status, 0, docRes.stderr);
+      assert.match(docRes.stdout, /Smart Zone healthy/);
+      assert.match(docRes.stdout, /All \d+ workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
       assert.match(docRes.stdout, /All relative markdown links in AGENTS\.md, INDEX\.md, examples, and roles resolve/);
 
       // Seed a broken link and confirm doctor flags it
@@ -644,6 +677,73 @@ test('monorepo multi-stack: auto-detects apps/web + apps/api, scopes verify comm
     assert.equal(docRes.status, 0, docRes.stdout + docRes.stderr);
     assert.match(docRes.stdout, /Smart Zone healthy/);
     assert.match(docRes.stdout, /Workspaces: apps\/api \(python-fastapi\), apps\/web \(nextjs\)/);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('workflow discovery: prunes deprecated workflows, honors manual-only flags, preserves colliding skills, and resyncs on update', () => {
+  const dir = makeTempDir('wf-discovery');
+  try {
+    const res = runCli(['--stack', 'nextjs', '--mode', 'existing'], dir);
+    assert.equal(res.status, 0, res.stderr);
+
+    // 1. Seed deprecated <=1.6.2 workflows (+ wrappers) and custom workflows (manual-only + colliding skill name)
+    for (const oldWf of ['caveman-adapter.md', 'create-pr.md', 'frontend-engineer.md']) {
+      fs.writeFileSync(path.join(dir, '.agents', 'workflows', oldWf), '# Old\n');
+    }
+    fs.mkdirSync(path.join(dir, '.agents', 'skills', 'create-pr'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.agents', 'skills', 'create-pr', 'SKILL.md'),
+      '---\nname: create-pr\ndescription: "old"\ndisable-model-invocation: true\n---\n<!-- generated-workflow-skill -->\nRead `.agents/workflows/create-pr.md`.\n'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.agents', 'workflows', 'custom-deploy.md'),
+      '---\ndescription: Deploy app safely.\ndisable-model-invocation: true\n---\n# Custom Deploy\n'
+    );
+    fs.writeFileSync(
+      path.join(dir, '.agents', 'workflows', 'tdd.md'),
+      '---\ndescription: Custom TDD workflow.\n---\n# TDD Workflow\n'
+    );
+
+    // Running update prunes deprecated workflows/wrappers and syncs custom wrappers safely
+    const upd1 = runCli(['update'], dir);
+    assert.equal(upd1.status, 0, upd1.stderr);
+
+    for (const oldWf of ['caveman-adapter.md', 'create-pr.md', 'frontend-engineer.md']) {
+      assert.ok(!fs.existsSync(path.join(dir, '.agents', 'workflows', oldWf)), `${oldWf} must be pruned`);
+    }
+    assert.ok(!fs.existsSync(path.join(dir, '.agents', 'skills', 'create-pr')), 'deprecated create-pr wrapper must be pruned');
+
+    // Manual-only custom workflow sets disable-model-invocation: true
+    const deploySkill = fs.readFileSync(path.join(dir, '.agents', 'skills', 'custom-deploy', 'SKILL.md'), 'utf8');
+    assert.match(deploySkill, /^disable-model-invocation:\s*true$/m);
+
+    // Real tdd skill is NOT overwritten by workflows/tdd.md -> wrapper uses tdd-workflow
+    const realTdd = fs.readFileSync(path.join(dir, '.agents', 'skills', 'tdd', 'SKILL.md'), 'utf8');
+    assert.ok(!realTdd.includes('<!-- generated-workflow-skill -->'));
+    const wfTdd = fs.readFileSync(path.join(dir, '.agents', 'skills', 'tdd-workflow', 'SKILL.md'), 'utf8');
+    assert.ok(wfTdd.includes('<!-- generated-workflow-skill -->'));
+    assert.ok(wfTdd.includes('.agents/workflows/tdd.md'));
+
+    // Removing temporary custom workflows + wrappers, and removing hotfix-workflow wrapper -> doctor warns, update restores
+    fs.unlinkSync(path.join(dir, '.agents', 'workflows', 'custom-deploy.md'));
+    fs.unlinkSync(path.join(dir, '.agents', 'workflows', 'tdd.md'));
+    fs.rmSync(path.join(dir, '.agents', 'skills', 'custom-deploy'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, '.agents', 'skills', 'tdd-workflow'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, '.agents', 'skills', 'hotfix-workflow'), { recursive: true, force: true });
+
+    const warnDoc = runCli(['doctor'], dir);
+    assert.equal(warnDoc.status, 0, warnDoc.stderr);
+    assert.match(warnDoc.stdout, /Workflow hotfix-workflow\.md missing discoverable skill wrapper/);
+
+    const upd2 = runCli(['update'], dir);
+    assert.equal(upd2.status, 0, upd2.stderr);
+    assert.ok(fs.existsSync(path.join(dir, '.agents', 'skills', 'hotfix-workflow', 'SKILL.md')));
+
+    const cleanDoc = runCli(['doctor'], dir);
+    assert.equal(cleanDoc.status, 0, cleanDoc.stderr);
+    assert.match(cleanDoc.stdout, /All 3 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
   } finally {
     cleanupTempDir(dir);
   }

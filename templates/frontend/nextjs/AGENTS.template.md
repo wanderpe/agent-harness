@@ -25,7 +25,14 @@
 ## Multi-Agent Workflow & Complexity Fast-Path
 - **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema, auth, payment, or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
 - **Risk-Triggered `LARGE` (Multi-Path):** If the task touches auth, payments, DB migrations, tenancy, or cross-domain boundaries, force `LARGE` and require 2 candidate options + trade-offs before Gate 1.
-- **`MEDIUM` / `LARGE` Pipeline:** Refer to `.agents/workflows/multiple-agent-workflow.md` or `.agents/workflows/frontend-engineer.md` for execution steps.
+- **`MEDIUM` / `LARGE` Pipeline:** Refer to `.agents/workflows/multiple-agent-workflow.md` for execution steps.
+
+## Workflow Routing
+| Task Type | Workflow | Command |
+| :--- | :--- | :--- |
+| Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
+| Live browser audit & rapid fix | [live-test-and-hotfix.md](.agents/workflows/live-test-and-hotfix.md) | `/live-test-and-hotfix` |
+| Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
 
 ## Quick Commands
 - Dev Server: `npm run dev`

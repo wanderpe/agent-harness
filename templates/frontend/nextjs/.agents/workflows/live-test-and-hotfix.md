@@ -1,7 +1,7 @@
+---
+description: Live browser Playwright audit, bug reproduction, surgical hotfix, and post-fix retest loop.
+---
 <!-- TEMPLATE_VERSION: 1.0.0 -->
----
-description: Closed-Loop Live Verification & Rapid-Healing Pipeline (Live Test Plan -> Playwright MCP Execution -> Live Verdict -> Fast-Track Hotfix -> Dual Verification -> Release & Retest).
----
 
 # Live Audit, Test & Hotfix Workflow — Closed-Loop QA & Healing Pipeline
 
