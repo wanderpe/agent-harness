@@ -38,6 +38,12 @@
 6. **User Final Approval Gate**: Verification before release
 7. **Agent 5 (Release Manager)**: Updates changelog, memory tiers, and creates pull request.
 
+## Workflow Routing
+| Task Type | Workflow | Command |
+| :--- | :--- | :--- |
+| Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
+| Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
+
 ## Commands
 - **Run Tests**: `{{TEST_COMMAND}}`
 - **Run Linter / Typecheck**: `{{LINT_COMMAND}}`

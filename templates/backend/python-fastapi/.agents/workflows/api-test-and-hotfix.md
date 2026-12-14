@@ -1,7 +1,7 @@
+---
+description: Live FastAPI API/Postman/Newman audit, bug reproduction, surgical hotfix, and retest loop.
+---
 <!-- TEMPLATE_VERSION: 1.0.0 -->
----
-description: Closed-loop Backend Live API / Postman Verification & Surgical Hotfix Pipeline (API Test Plan -> Newman/curl Execution -> Root Cause -> Surgical Fix -> Dual Verification -> User Gate -> Live API Retest).
----
 
 # Live API / Postman Test & Surgical Hotfix Workflow
 
