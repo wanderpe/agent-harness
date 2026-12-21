@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { spawnSync } = require('child_process');
+const releaseEvidence = require('./lib/release-evidence');
 
 // ANSI Color Helpers
 const c = {
@@ -1614,100 +1615,189 @@ function handleUpdate(args) {
   console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters\n`);
 }
 
-function matchesPattern(filePath, pattern) {
-  const norm = filePath.replace(/\\/g, '/');
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-  return new RegExp(`(^|/)${escaped}$`).test(norm) || new RegExp(`^${escaped}$`).test(norm);
+function getFlagValue(args, name) {
+  const prefix = `${name}=`;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === name) {
+      const next = args[i + 1];
+      if (!next || next.startsWith('--')) {
+        return { present: true, missingValue: true, value: null };
+      }
+      return { present: true, missingValue: false, value: next };
+    }
+    if (arg.startsWith(prefix)) {
+      const value = arg.slice(prefix.length);
+      if (!value) {
+        return { present: true, missingValue: true, value: null };
+      }
+      return { present: true, missingValue: false, value };
+    }
+  }
+  return { present: false, missingValue: false, value: null };
 }
 
 function handleVerify(args = []) {
   const targetDir = process.cwd();
-  const configPath = path.join(targetDir, '.agents', 'config.json');
   const allowLargeDiff = args.includes('--allow-large-diff');
+  const recordQa = args.includes('--record-qa');
+  const jsonMode = args.includes('--json');
+  const taskFlag = getFlagValue(args, '--task');
+  const timeoutFlag = getFlagValue(args, '--timeout');
+
+  const failArg = (code, message) => {
+    if (jsonMode) {
+      console.log(JSON.stringify({ ok: false, code, reason: message, exitCode: 1, checks: [], guardrails: null, evidencePath: null }, null, 2));
+    } else {
+      console.log(`${c.red}✖ ${message}${c.reset}\n`);
+    }
+    process.exit(1);
+  };
+
+  if (!jsonMode) {
+    console.log(`\n${c.bold}${c.cyan}========================================${c.reset}`);
+    console.log(`${c.bold}${c.green}    AGENT HARNESS VERIFIER v${PKG_VERSION}       ${c.reset}`);
+    console.log(`${c.bold}${c.cyan}========================================${c.reset}\n`);
+  }
+
+  if (taskFlag.present && taskFlag.missingValue) {
+    failArg('INVALID_ARGS', 'Missing value for --task <id>.');
+  }
+  if (recordQa && !taskFlag.present) {
+    failArg('INVALID_ARGS', 'verify --record-qa requires --task <id>.');
+  }
+  if (taskFlag.present && !recordQa) {
+    failArg('INVALID_ARGS', '--task on verify requires --record-qa (or use release-check --task <id>).');
+  }
+
+  let timeoutMs = null;
+  if (timeoutFlag.present) {
+    if (timeoutFlag.missingValue || !/^\d+$/.test(timeoutFlag.value) || parseInt(timeoutFlag.value, 10) <= 0) {
+      failArg('INVALID_ARGS', '--timeout must be a positive integer in milliseconds.');
+    }
+    timeoutMs = parseInt(timeoutFlag.value, 10);
+  }
+
+  const result = releaseEvidence.runVerification({
+    targetDir,
+    pkgVersion: PKG_VERSION,
+    allowLargeDiff,
+    recordQa,
+    taskId: recordQa ? taskFlag.value : null,
+    timeoutMs,
+    jsonMode,
+    onEvent: jsonMode ? undefined : (type, payload) => {
+      if (type === 'guardrails_fail') {
+        const g = payload.guardrails;
+        if (g.code === 'PROTECTED_PATH_MODIFIED') {
+          console.log(`${c.red}${c.bold}✖ TRIP WIRE (Protected Path Modified):${c.reset} ${g.violatedPaths.join(', ')}`);
+          console.log(`  Revert protected file edits or update guardrails.protectedPaths in .agents/config.json.\n`);
+        } else if (g.code === 'MAX_FILES_EXCEEDED') {
+          console.log(`${c.red}${c.bold}✖ TRIP WIRE (Write Limit Exceeded):${c.reset} ${g.changedFilesCount} files changed (max: ${g.maxFiles}).`);
+          console.log(`  Split into smaller slices or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
+        } else if (g.code === 'MAX_DIFF_LINES_EXCEEDED') {
+          console.log(`${c.red}${c.bold}✖ TRIP WIRE (Diff Budget Exceeded):${c.reset} ${g.totalLines} lines changed (max: ${g.maxLines}).`);
+          console.log(`  Keep diffs surgical or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
+        } else {
+          console.log(`${c.red}${c.bold}✖ GUARDRAIL ERROR (${g.code}):${c.reset} ${g.reason}\n`);
+        }
+      } else if (type === 'guardrails_pass') {
+        console.log(`${c.green}✔ Guardrails & Trip Wires PASS${c.reset} (${payload.guardrails.changedFilesCount} file(s) changed, 0 protected paths touched)\n`);
+      } else if (type === 'no_verify_commands') {
+        console.log(`${c.yellow}⚠ No verify commands configured in .agents/config.json.${c.reset}`);
+        console.log(`  Add a ${c.cyan}"verify": ["npm run lint", "npm test"]${c.reset} array to enable the one-command Outside Judge.\n`);
+      } else if (type === 'checks_start') {
+        console.log(`${c.blue}→ Running ${payload.total} deterministic Outside Judge check(s)...${c.reset}\n`);
+      } else if (type === 'check_start') {
+        console.log(`${c.bold}[${payload.index}/${payload.total}]${c.reset} ${c.cyan}${payload.command}${c.reset}`);
+      } else if (type === 'check_pass') {
+        console.log(`${c.green}✔ Passed${c.reset}\n`);
+      } else if (type === 'check_fail') {
+        const e = payload.entry;
+        const detail = e.timedOut
+          ? `timed out`
+          : (e.signal ? `signal ${e.signal}` : `exit code ${e.exitCode ?? 1}`);
+        console.log(`\n${c.red}${c.bold}✖ VERIFY FAILED${c.reset} at step ${e.index}: ${c.cyan}${e.command}${c.reset} (${detail})`);
+        if (payload.standardsMode === 'existing') {
+          console.log(`${c.gray}  Tip: On existing codebases with pre-existing baseline errors, scope "verify" in .agents/config.json to your passing test/check scripts.${c.reset}`);
+        }
+        console.log('');
+      } else if (type === 'checkout_mutated') {
+        console.log(`${c.red}${c.bold}✖ EVIDENCE NOT PASSED (Checkout Changed During Verification):${c.reset} ${payload.reason}\n`);
+      } else if (type === 'all_pass') {
+        console.log(`${c.bold}${c.green}✔ ALL ${payload.total} VERIFICATION CHECKS PASSED (Outside Judge: PASS)${c.reset}`);
+        if (payload.evidencePath && payload.taskId) {
+          console.log(`${c.green}✔ Recorded QA evidence:${c.reset} .agent-work/${payload.taskId}/${releaseEvidence.EVIDENCE_FILENAME}`);
+        }
+        console.log('');
+      }
+    },
+  });
+
+  if (jsonMode) {
+    const publicResult = {
+      ok: result.ok,
+      code: result.code,
+      reason: result.reason,
+      exitCode: result.exitCode,
+      guardrails: result.guardrails,
+      checks: result.checks,
+      evidencePath: result.evidencePath,
+      evidence: result.evidence,
+    };
+    console.log(JSON.stringify(publicResult, null, 2));
+  } else if (!result.ok && result.code !== 'PROTECTED_PATH_MODIFIED' && result.code !== 'MAX_FILES_EXCEEDED' && result.code !== 'MAX_DIFF_LINES_EXCEEDED' && result.code !== 'CHECK_FAILED' && result.code !== 'CHECK_TIMEOUT' && result.code !== 'CHECKOUT_MUTATED_DURING_VERIFY') {
+    console.log(`${c.red}✖ ${result.reason}${c.reset}\n`);
+  }
+
+  if (!result.ok) {
+    process.exit(result.exitCode || 1);
+  }
+}
+
+function handleReleaseCheck(args = []) {
+  const targetDir = process.cwd();
+  const jsonMode = args.includes('--json');
+  const taskFlag = getFlagValue(args, '--task');
+
+  if (!taskFlag.present || taskFlag.missingValue) {
+    const msg = 'release-check requires --task <id>.';
+    if (jsonMode) {
+      console.log(JSON.stringify({ ready: false, code: 'INVALID_ARGS', reason: msg, taskId: null }, null, 2));
+    } else {
+      console.log(`\n${c.red}✖ ${msg}${c.reset}\n`);
+    }
+    process.exit(1);
+  }
+
+  const result = releaseEvidence.checkReleaseReadiness({
+    targetDir,
+    taskId: taskFlag.value,
+  });
+
+  if (jsonMode) {
+    console.log(JSON.stringify(result, null, 2));
+    process.exit(result.ready ? 0 : 1);
+  }
 
   console.log(`\n${c.bold}${c.cyan}========================================${c.reset}`);
-  console.log(`${c.bold}${c.green}    AGENT HARNESS VERIFIER v${PKG_VERSION}       ${c.reset}`);
+  console.log(`${c.bold}${c.green}   AGENT HARNESS RELEASE CHECK v${PKG_VERSION}   ${c.reset}`);
   console.log(`${c.bold}${c.cyan}========================================${c.reset}\n`);
 
-  if (!fs.existsSync(configPath)) {
-    console.log(`${c.red}✖ No .agents/config.json found.${c.reset} Run ${c.cyan}npx create-agent-harness${c.reset} first.\n`);
-    process.exit(1);
+  if (result.ready) {
+    console.log(`${c.bold}${c.green}✔ RELEASE READY${c.reset} for task ${c.cyan}${result.taskId}${c.reset}`);
+    console.log(`  HEAD:        ${result.head.slice(0, 7)}${result.branch ? ` (${result.branch})` : ''}`);
+    console.log(`  Fingerprint: ${result.checkoutFingerprint.slice(0, 16)}`);
+    console.log(`  Checks:      ${result.checksCount} passed (${result.completedAt})\n`);
+    process.exit(0);
   }
 
-  let config = {};
-  try {
-    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  } catch (e) {
-    console.log(`${c.red}✖ Invalid JSON in .agents/config.json${c.reset}\n`);
-    process.exit(1);
+  console.log(`${c.red}${c.bold}✖ RELEASE BLOCKED (${result.code}):${c.reset} ${result.reason}`);
+  if (result.code !== 'INVALID_TASK_ID' && result.code !== 'MISSING_CONFIG' && result.code !== 'INVALID_CONFIG' && result.code !== 'GIT_UNAVAILABLE' && result.code !== 'UNBORN_HEAD') {
+    console.log(`  ${c.gray}Next step: npx create-agent-harness verify --record-qa --task ${taskFlag.value}${c.reset}`);
   }
-
-  // Layer 5: Permissions & Trip Wires (Protected Paths + Diff Blast-Radius Budget)
-  const guardrails = config.guardrails || {};
-  const gitCheck = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: targetDir, encoding: 'utf8' });
-  if (gitCheck.status === 0) {
-    const statusRes = spawnSync('git', ['status', '--porcelain', '--', '.', ':(exclude).agent-work'], { cwd: targetDir, encoding: 'utf8' });
-    const changedFiles = (statusRes.stdout || '')
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map(line => line.slice(3).trim().replace(/^"(.*)"$/, '$1'));
-
-    const protectedPaths = Array.isArray(guardrails.protectedPaths) ? guardrails.protectedPaths : [];
-    const violated = changedFiles.filter(f => protectedPaths.some(p => matchesPattern(f, p)));
-    if (violated.length > 0) {
-      console.log(`${c.red}${c.bold}✖ TRIP WIRE (Protected Path Modified):${c.reset} ${violated.join(', ')}`);
-      console.log(`  Revert protected file edits or update guardrails.protectedPaths in .agents/config.json.\n`);
-      process.exit(1);
-    }
-
-    const maxFiles = typeof guardrails.maxFilesChanged === 'number' ? guardrails.maxFilesChanged : null;
-    if (!allowLargeDiff && maxFiles !== null && changedFiles.length > maxFiles) {
-      console.log(`${c.red}${c.bold}✖ TRIP WIRE (Write Limit Exceeded):${c.reset} ${changedFiles.length} files changed (max: ${maxFiles}).`);
-      console.log(`  Split into smaller slices or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
-      process.exit(1);
-    }
-
-    const maxLines = typeof guardrails.maxDiffLines === 'number' ? guardrails.maxDiffLines : null;
-    if (!allowLargeDiff && maxLines !== null) {
-      const numstat = spawnSync('git', ['diff', 'HEAD', '--numstat', '--', '.', ':(exclude).agent-work'], { cwd: targetDir, encoding: 'utf8' });
-      let totalLines = 0;
-      (numstat.stdout || '').split(/\r?\n/).filter(Boolean).forEach(line => {
-        const [add, del] = line.split('\t');
-        totalLines += (parseInt(add, 10) || 0) + (parseInt(del, 10) || 0);
-      });
-      if (totalLines > maxLines) {
-        console.log(`${c.red}${c.bold}✖ TRIP WIRE (Diff Budget Exceeded):${c.reset} ${totalLines} lines changed (max: ${maxLines}).`);
-        console.log(`  Keep diffs surgical or pass ${c.cyan}--allow-large-diff${c.reset} if intentional.\n`);
-        process.exit(1);
-      }
-    }
-    console.log(`${c.green}✔ Guardrails & Trip Wires PASS${c.reset} (${changedFiles.length} file(s) changed, 0 protected paths touched)\n`);
-  }
-
-  const commands = Array.isArray(config.verify) ? config.verify.filter(Boolean) : [];
-  if (commands.length === 0) {
-    console.log(`${c.yellow}⚠ No verify commands configured in .agents/config.json.${c.reset}`);
-    console.log(`  Add a ${c.cyan}"verify": ["npm run lint", "npm test"]${c.reset} array to enable the one-command Outside Judge.\n`);
-    return;
-  }
-
-  console.log(`${c.blue}→ Running ${commands.length} deterministic Outside Judge check(s)...${c.reset}\n`);
-  for (let i = 0; i < commands.length; i++) {
-    const cmd = commands[i];
-    console.log(`${c.bold}[${i + 1}/${commands.length}]${c.reset} ${c.cyan}${cmd}${c.reset}`);
-    const res = spawnSync(cmd, { cwd: targetDir, stdio: 'inherit', shell: true });
-    if (res.status !== 0) {
-      console.log(`\n${c.red}${c.bold}✖ VERIFY FAILED${c.reset} at step ${i + 1}: ${c.cyan}${cmd}${c.reset} (exit code ${res.status ?? 1})`);
-      if (config.standardsMode === 'existing') {
-        console.log(`${c.gray}  Tip: On existing codebases with pre-existing baseline errors, scope "verify" in .agents/config.json to your passing test/check scripts.${c.reset}`);
-      }
-      console.log('');
-      process.exit(res.status || 1);
-    }
-    console.log(`${c.green}✔ Passed${c.reset}\n`);
-  }
-
-  console.log(`${c.bold}${c.green}✔ ALL ${commands.length} VERIFICATION CHECKS PASSED (Outside Judge: PASS)${c.reset}\n`);
+  console.log('');
+  process.exit(1);
 }
 
 function handleListSkills() {
@@ -1820,6 +1910,8 @@ ${c.bold}COMMANDS:${c.reset}
   ${c.green}init --launch [cli]${c.reset}   Auto-launch claude or codex CLI after init for onboarding
   ${c.green}doctor${c.reset}                Audit .agents/ health, token budget, IDE links, MCP secrets & QA prereqs
   ${c.green}verify${c.reset}                Run deterministic Outside Judge checks from .agents/config.json
+  ${c.green}verify --record-qa --task <id>${c.reset}  Run verify and record candidate-bound QA evidence
+  ${c.green}release-check --task <id>${c.reset}       Read-only gate verifying fresh QA evidence for current patch
   ${c.green}report${c.reset}                Print an anonymized Markdown field report (0 telemetry) for GitHub Issues
   ${c.green}update${c.reset}                Safely refresh agents/skills/scripts without touching memory/rules
   ${c.green}update --dry-run${c.reset}      Preview update without modifying files
@@ -1831,6 +1923,8 @@ ${c.bold}EXAMPLES:${c.reset}
   npx create-agent-harness
   npx create-agent-harness --stack nextjs
   npx create-agent-harness doctor
+  npx create-agent-harness verify --record-qa --task fix/my-bug
+  npx create-agent-harness release-check --task fix/my-bug
   npx create-agent-harness update
   npx create-agent-harness add-skill retro
 `);
@@ -1851,6 +1945,9 @@ async function main() {
       break;
     case 'verify':
       handleVerify(args);
+      break;
+    case 'release-check':
+      handleReleaseCheck(args);
       break;
     case 'report':
       handleReport();

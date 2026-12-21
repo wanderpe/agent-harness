@@ -205,6 +205,14 @@ npx create-agent-harness doctor
 npx create-agent-harness verify
 npx create-agent-harness verify --allow-large-diff
 
+# Record candidate-bound QA evidence (schema v1, works across all stacks with Node + Git — no Bun/PHP required)
+npx create-agent-harness verify --record-qa --task fix/my-bug
+npx create-agent-harness verify --record-qa --task fix/my-bug --timeout 120000 --json
+
+# Read-only release gate (exits 0 only if fresh PASS evidence matches HEAD, worktree, index, and config.verify)
+npx create-agent-harness release-check --task fix/my-bug
+npx create-agent-harness release-check --task fix/my-bug --json
+
 # Print an anonymized Markdown field report (0 telemetry) to share test results
 npx create-agent-harness report
 
@@ -216,6 +224,19 @@ npx create-agent-harness update --dry-run
 npx create-agent-harness list-skills
 npx create-agent-harness add-skill retro
 ```
+
+Optional `package.json` script aliases for JS/TS projects:
+
+```json
+{
+  "scripts": {
+    "verify:qa": "npx create-agent-harness verify --record-qa --task",
+    "release:check": "npx create-agent-harness release-check --task"
+  }
+}
+```
+
+> Local `QA_EVIDENCE.json` guards against accidental staleness during development. For deployment enforcement, run `verify --record-qa` / `release-check` inside a trusted CI job against the candidate revision.
 
 ### Example `.agents/config.json`
 
