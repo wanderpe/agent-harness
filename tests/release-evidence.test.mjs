@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -690,3 +690,250 @@ test('packed npm tarball includes bin/lib/release-evidence.js and runs init -> v
     cleanupTempDir(fixtureDir);
   }
 });
+
+function runCliAsync(args, cwd, cliPath = CLI_PATH) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cliPath, ...args], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (status, signal) => resolve({ status, signal, stdout, stderr }));
+  });
+}
+
+test('assume-unchanged and skip-worktree edits invalidate release-check and detect mutation during verify', () => {
+  const dir = setupRepo();
+  try {
+    const taskId = 'fix/index-flags';
+    const record = () => {
+      const r = runCli(['verify', '--record-qa', '--task', taskId, '--json'], dir);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+    };
+    const check = () => {
+      const r = runCli(['release-check', '--task', taskId, '--json'], dir);
+      return { status: r.status, body: parseJsonStdout(r) };
+    };
+
+    // assume-unchanged
+    git(['update-index', '--assume-unchanged', 'src.js'], dir);
+    record();
+    fs.writeFileSync(path.join(dir, 'src.js'), 'export const value = 99;\n', 'utf8');
+    let c = check();
+    assert.equal(c.status, 1);
+    assert.equal(c.body.code, 'STALE_CHECKOUT');
+    record();
+    c = check();
+    assert.equal(c.status, 0);
+    assert.equal(c.body.code, 'READY');
+
+    // Editing an assume-unchanged file during verify must fail closed
+    writeConfig(dir, {
+      verify: [`node -e "require('fs').writeFileSync('src.js', 'export const value = 100;\\n')"`],
+    });
+    const mutateRes = runCli(['verify', '--record-qa', '--task', 'fix/flag-mutate', '--json'], dir);
+    assert.equal(mutateRes.status, 1);
+    assert.equal(parseJsonStdout(mutateRes).code, 'CHECKOUT_MUTATED_DURING_VERIFY');
+    writeConfig(dir, { verify: ['node -e "process.exit(0)"'] });
+
+    // skip-worktree
+    git(['update-index', '--skip-worktree', 'helper.js'], dir);
+    record();
+    fs.writeFileSync(path.join(dir, 'helper.js'), 'export const helper = () => 99;\n', 'utf8');
+    c = check();
+    assert.equal(c.status, 1);
+    assert.equal(c.body.code, 'STALE_CHECKOUT');
+    record();
+    c = check();
+    assert.equal(c.status, 0);
+    assert.equal(c.body.code, 'READY');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('concurrent starts and abandoned lock reclamation allow exactly one winner, and fresh unreadable locks are preserved', async () => {
+  const dir = setupRepo({
+    verify: ['node -e "setTimeout(() => process.exit(0), 450)"'],
+  });
+  try {
+    // 1. 4 concurrent starts against no existing lock
+    const liveTask = 'fix/race-live';
+    const liveResults = await Promise.all(
+      Array.from({ length: 4 }, () => runCliAsync(['verify', '--record-qa', '--task', liveTask, '--json'], dir))
+    );
+    const liveWinners = liveResults.filter(r => r.status === 0);
+    const liveLosers = liveResults.filter(r => r.status !== 0);
+    assert.equal(liveWinners.length, 1, `Expected 1 winner, got ${liveWinners.length}: ${liveResults.map(r => r.stdout).join('\n')}`);
+    assert.equal(liveLosers.length, 3);
+    for (const loser of liveLosers) {
+      assert.equal(parseJsonStdout(loser).code, 'VERIFICATION_IN_PROGRESS');
+    }
+    const liveLock = path.join(dir, '.agent-work', 'fix', 'race-live', releaseEvidence.LOCK_FILENAME);
+    assert.equal(fs.existsSync(liveLock), false);
+    assert.equal(fs.existsSync(`${liveLock}.reclaim`), false);
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', liveTask, '--json'], dir)).code, 'READY');
+
+    // 2. 4 concurrent starts reclaiming an abandoned dead-PID lock
+    const reclaimTask = 'fix/race-reclaim';
+    const reclaimLock = path.join(dir, '.agent-work', 'fix', 'race-reclaim', releaseEvidence.LOCK_FILENAME);
+    fs.mkdirSync(path.dirname(reclaimLock), { recursive: true });
+    fs.writeFileSync(reclaimLock, JSON.stringify({
+      pid: getDeadPid(),
+      host: os.hostname(),
+      taskId: reclaimTask,
+      attemptId: 'stale-attempt',
+      startedAt: new Date(Date.now() - 60000).toISOString(),
+    }) + '\n', 'utf8');
+
+    const reclaimResults = await Promise.all(
+      Array.from({ length: 4 }, () => runCliAsync(['verify', '--record-qa', '--task', reclaimTask, '--json'], dir))
+    );
+    const reclaimWinners = reclaimResults.filter(r => r.status === 0);
+    const reclaimLosers = reclaimResults.filter(r => r.status !== 0);
+    assert.equal(reclaimWinners.length, 1, `Expected 1 winner, got ${reclaimWinners.length}: ${reclaimResults.map(r => r.stdout).join('\n')}`);
+    assert.equal(reclaimLosers.length, 3);
+    for (const loser of reclaimLosers) {
+      assert.equal(parseJsonStdout(loser).code, 'VERIFICATION_IN_PROGRESS');
+    }
+    assert.equal(fs.existsSync(reclaimLock), false);
+    assert.equal(fs.existsSync(`${reclaimLock}.reclaim`), false);
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', reclaimTask, '--json'], dir)).code, 'READY');
+
+    // 3. Fresh 0-byte unreadable lock is treated as ACTIVE during grace window, then ABANDONED once old
+    writeConfig(dir, { verify: ['node -e "process.exit(0)"'] });
+    const emptyTask = 'fix/empty-lock';
+    const emptyLock = path.join(dir, '.agent-work', 'fix', 'empty-lock', releaseEvidence.LOCK_FILENAME);
+    fs.mkdirSync(path.dirname(emptyLock), { recursive: true });
+    fs.writeFileSync(emptyLock, '', 'utf8');
+
+    const freshEmptyVerify = parseJsonStdout(runCli(['verify', '--record-qa', '--task', emptyTask, '--json'], dir));
+    assert.equal(freshEmptyVerify.ok, false);
+    assert.equal(freshEmptyVerify.code, 'VERIFICATION_IN_PROGRESS');
+    assert.equal(fs.existsSync(emptyLock), true);
+
+    const freshEmptyCheck = parseJsonStdout(runCli(['release-check', '--task', emptyTask, '--json'], dir));
+    assert.equal(freshEmptyCheck.ready, false);
+    assert.equal(freshEmptyCheck.code, 'VERIFICATION_IN_PROGRESS');
+    assert.equal(fs.existsSync(emptyLock), true);
+
+    const oldTime = new Date(Date.now() - 10 * 1000);
+    fs.utimesSync(emptyLock, oldTime, oldTime);
+
+    const oldEmptyCheck = parseJsonStdout(runCli(['release-check', '--task', emptyTask, '--json'], dir));
+    assert.equal(oldEmptyCheck.ready, false);
+    assert.equal(oldEmptyCheck.code, 'VERIFICATION_INTERRUPTED');
+    assert.equal(fs.existsSync(emptyLock), true, 'release-check must remain read-only');
+
+    const recoveredEmptyVerify = runCli(['verify', '--record-qa', '--task', emptyTask, '--json'], dir);
+    assert.equal(recoveredEmptyVerify.status, 0, recoveredEmptyVerify.stdout + recoveredEmptyVerify.stderr);
+    assert.equal(fs.existsSync(emptyLock), false);
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', emptyTask, '--json'], dir)).code, 'READY');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('POSIX literal backslash filenames are tracked faithfully across freshness and isolated patch capture', {
+  skip: process.platform === 'win32',
+}, () => {
+  const dir = setupRepo();
+  try {
+    const trackedName = 'foo\\bar.txt';
+    fs.writeFileSync(path.join(dir, trackedName), 'v1\n', 'utf8');
+    git(['add', trackedName], dir);
+    git(['commit', '-q', '-m', 'add backslash file'], dir);
+
+    const rec1 = runCli(['verify', '--record-qa', '--task', 'fix/bs-tracked', '--json'], dir);
+    assert.equal(rec1.status, 0, rec1.stdout + rec1.stderr);
+
+    fs.writeFileSync(path.join(dir, trackedName), 'v2\n', 'utf8');
+    const staleCheck = parseJsonStdout(runCli(['release-check', '--task', 'fix/bs-tracked', '--json'], dir));
+    assert.equal(staleCheck.ready, false);
+    assert.equal(staleCheck.code, 'STALE_CHECKOUT');
+
+    const rec2 = runCli(['verify', '--record-qa', '--task', 'fix/bs-tracked', '--json'], dir);
+    assert.equal(rec2.status, 0, rec2.stdout + rec2.stderr);
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', 'fix/bs-tracked', '--json'], dir)).code, 'READY');
+
+    // Untracked backslash-named file through isolated patch capture
+    const untrackedName = 'new\\case.test.js';
+    fs.writeFileSync(path.join(dir, untrackedName), 'export const bs = true;\n', 'utf8');
+    const rec3 = runCli(['verify', '--record-qa', '--task', 'fix/bs-untracked', '--json'], dir);
+    assert.equal(rec3.status, 0, rec3.stdout + rec3.stderr);
+
+    const indexPath = path.join(dir, '.git', 'index');
+    const indexBytesBefore = fs.readFileSync(indexPath);
+
+    const patchRes = releaseEvidence.captureCheckoutPatch(dir);
+    assert.equal(patchRes.ok, true, patchRes.message);
+    assert.ok(patchRes.untrackedIncluded.includes(untrackedName), `Expected ${untrackedName} in ${JSON.stringify(patchRes.untrackedIncluded)}`);
+    assert.match(patchRes.patch, /\+export const bs = true;/);
+    assert.equal(Buffer.compare(fs.readFileSync(indexPath), indexBytesBefore), 0);
+
+    const afterPatchCheck = parseJsonStdout(runCli(['release-check', '--task', 'fix/bs-untracked', '--json'], dir));
+    assert.equal(afterPatchCheck.ready, true);
+    assert.equal(afterPatchCheck.code, 'READY');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('verbose passing check (>2 MiB stdout + >512 KiB stderr) succeeds in --json mode', () => {
+  const dir = setupRepo({
+    verify: [
+      `node -e "process.stdout.write('x'.repeat(2 * 1024 * 1024 + 4096)); process.stderr.write('e'.repeat(512 * 1024 + 4096));"`,
+    ],
+  });
+  try {
+    const res = runCli(['verify', '--record-qa', '--task', 'fix/verbose', '--json'], dir);
+    assert.equal(res.status, 0, res.stderr);
+    const body = parseJsonStdout(res);
+    assert.equal(body.ok, true);
+    assert.equal(body.checks[0].status, 'PASS');
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', 'fix/verbose', '--json'], dir)).code, 'READY');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('failed checks in --json mode return bounded stdout/stderr diagnostics without polluting stdout JSON', () => {
+  const dir = setupRepo({
+    verify: [
+      `node -e "console.log('EXPECTED_STDOUT_MARKER'); console.error('EXPECTED_STDERR_ASSERTION_FAILURE'); process.exit(1);"`,
+    ],
+  });
+  try {
+    const failRes = runCli(['verify', '--record-qa', '--task', 'fix/json-fail', '--json'], dir);
+    assert.equal(failRes.status, 1);
+    const failBody = parseJsonStdout(failRes);
+    assert.equal(failBody.ok, false);
+    assert.equal(failBody.code, 'CHECK_FAILED');
+    assert.match(failBody.checks[0].stdout, /EXPECTED_STDOUT_MARKER/);
+    assert.match(failBody.checks[0].stderr, /EXPECTED_STDERR_ASSERTION_FAILURE/);
+    assert.equal(failBody.checks[0].stdoutTruncated, false);
+    assert.equal(failBody.checks[0].stderrTruncated, false);
+
+    // Truncated stderr (>12 KiB) keeps the trailing failure line within DEFAULT_OUTPUT_TAIL_BYTES
+    writeConfig(dir, {
+      verify: [
+        `node -e "process.stderr.write('A'.repeat(12 * 1024) + '\\nFINAL_FAILURE_LINE\\n'); process.exit(1);"`,
+      ],
+    });
+    const truncRes = runCli(['verify', '--record-qa', '--task', 'fix/json-trunc', '--json'], dir);
+    assert.equal(truncRes.status, 1);
+    const truncBody = parseJsonStdout(truncRes);
+    assert.equal(truncBody.checks[0].stderrTruncated, true);
+    assert.ok(truncBody.checks[0].stderr.includes('FINAL_FAILURE_LINE'));
+    assert.ok(Buffer.byteLength(truncBody.checks[0].stderr, 'utf8') <= releaseEvidence.DEFAULT_OUTPUT_TAIL_BYTES);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+

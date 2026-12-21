@@ -10,6 +10,9 @@ const QA_EVIDENCE_SCHEMA_VERSION = 1;
 const EVIDENCE_FILENAME = 'QA_EVIDENCE.json';
 const LOCK_FILENAME = '.qa-evidence.lock';
 const DEFAULT_LOCK_STALE_MS = 30 * 60 * 1000;
+const DEFAULT_CORRUPT_LOCK_GRACE_MS = 5 * 1000;
+const DEFAULT_RECLAIM_LOCK_STALE_MS = 10 * 1000;
+const DEFAULT_OUTPUT_TAIL_BYTES = 8 * 1024;
 const GIT_MAX_BUFFER = 50 * 1024 * 1024;
 const WINDOWS_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
@@ -270,7 +273,7 @@ function captureCheckoutSnapshot(targetDir) {
   const stagedEntries = [];
   for (let i = 0; i + 1 < stagedTokens.length; i += 2) {
     const meta = stagedTokens[i];
-    const relPath = stagedTokens[i + 1].replace(/\\/g, '/');
+    const relPath = stagedTokens[i + 1];
     if (!meta.startsWith(':')) {
       return { ok: false, code: 'GIT_ERROR', message: `Unexpected git diff-index output token: ${meta}` };
     }
@@ -290,14 +293,14 @@ function captureCheckoutSnapshot(targetDir) {
   if (unstagedRes.error || unstagedRes.status !== 0) {
     return { ok: false, code: 'GIT_ERROR', message: `Failed to inspect unstaged Git changes: ${(unstagedRes.stderr || '').toString('utf8').trim() || unstagedRes.error?.message || 'unknown error'}` };
   }
-  const unstagedPaths = parseNulBuffer(unstagedRes.stdout).map(p => p.replace(/\\/g, '/'));
+  const unstagedPaths = parseNulBuffer(unstagedRes.stdout);
 
   // 3. Untracked non-ignored files (including new tests)
   const untrackedRes = runGit(['ls-files', '--others', '--exclude-standard', '-z'], repoRoot, { encoding: 'buffer' });
   if (untrackedRes.error || untrackedRes.status !== 0) {
     return { ok: false, code: 'GIT_ERROR', message: `Failed to list untracked files: ${(untrackedRes.stderr || '').toString('utf8').trim() || untrackedRes.error?.message || 'unknown error'}` };
   }
-  const untrackedPaths = parseNulBuffer(untrackedRes.stdout).map(p => p.replace(/\\/g, '/'));
+  const untrackedPaths = parseNulBuffer(untrackedRes.stdout);
 
   const pathSet = new Set();
   for (const entry of stagedEntries) pathSet.add(entry.path);
@@ -307,6 +310,31 @@ function captureCheckoutSnapshot(targetDir) {
   for (const p of untrackedPaths) {
     if (!isExcludedPath(p, excludedPrefix)) pathSet.add(p);
   }
+
+  // 4. Flagged tracked index entries (assume-unchanged lowercase tags, skip-worktree 'S'/'s', unmerged, etc.)
+  const lsFilesRes = runGit(['ls-files', '-v', '-z'], repoRoot, { encoding: 'buffer' });
+  if (lsFilesRes.error || lsFilesRes.status !== 0) {
+    return {
+      ok: false,
+      code: 'GIT_ERROR',
+      message: `Failed to inspect Git index flags: ${(lsFilesRes.stderr || '').toString('utf8').trim() || lsFilesRes.error?.message || 'unknown error'}`,
+    };
+  }
+  const flaggedMap = new Map();
+  for (const token of parseNulBuffer(lsFilesRes.stdout)) {
+    if (token.length < 2 || token[1] !== ' ') continue;
+    const tag = token[0];
+    if (tag === 'H') continue;
+    const relPath = token.slice(2);
+    if (isExcludedPath(relPath, excludedPrefix)) continue;
+    const key = `${relPath}\0${tag}`;
+    if (!flaggedMap.has(key)) {
+      flaggedMap.set(key, { path: relPath, tag });
+    }
+    pathSet.add(relPath);
+  }
+  const flaggedIndexEntries = [...flaggedMap.values()].sort((a, b) => asciiCompare(a.path, b.path) || asciiCompare(a.tag, b.tag));
+
   const sortedPaths = [...pathSet].sort(asciiCompare);
 
   const worktreeEntries = [];
@@ -356,6 +384,7 @@ function captureCheckoutSnapshot(targetDir) {
     head,
     worktreeEntries,
     stagedEntries,
+    flaggedIndexEntries,
   }));
 
   return {
@@ -405,7 +434,6 @@ function captureCheckoutPatch(targetDir) {
       return { ok: false, code: 'GIT_ERROR', message: 'Failed to list untracked files for patch capture.' };
     }
     const untracked = parseNulBuffer(untrackedRes.stdout)
-      .map(p => p.replace(/\\/g, '/'))
       .filter(p => !isExcludedPath(p, excludedPrefix))
       .sort(asciiCompare);
 
@@ -502,85 +530,303 @@ function isPidAlive(pid) {
   }
 }
 
-function inspectTaskLock(lockPath, staleMs = DEFAULT_LOCK_STALE_MS) {
-  if (!fs.existsSync(lockPath)) {
-    return { exists: false, state: 'NONE', lock: null };
+function writeTempFileFsync(dir, prefix, payload) {
+  const tmpPath = path.join(dir, `${prefix}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  let fd;
+  try {
+    fd = fs.openSync(tmpPath, 'wx');
+    fs.writeFileSync(fd, payload, 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    return tmpPath;
+  } catch (err) {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {}
+    throw err;
+  }
+}
+
+function publishFileExclusive(tmpPath, destPath, payload) {
+  try {
+    fs.linkSync(tmpPath, destPath);
+    return { ok: true, exists: false };
+  } catch (err) {
+    if (err && err.code === 'EEXIST') {
+      return { ok: false, exists: true };
+    }
+    if (err && (err.code === 'ENOSYS' || err.code === 'EXDEV' || err.code === 'EPERM' || err.code === 'ENOTSUP')) {
+      let fd;
+      try {
+        fd = fs.openSync(destPath, 'wx');
+        fs.writeFileSync(fd, payload, 'utf8');
+        fs.fsyncSync(fd);
+        fs.closeSync(fd);
+        return { ok: true, exists: false };
+      } catch (fbErr) {
+        if (fd !== undefined) {
+          try { fs.closeSync(fd); } catch {}
+        }
+        if (fbErr && fbErr.code === 'EEXIST') {
+          return { ok: false, exists: true };
+        }
+        throw fbErr;
+      }
+    }
+    throw err;
+  }
+}
+
+function replaceFileAtomic(srcPath, destPath) {
+  let lastErr;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(srcPath, destPath);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err && (err.code === 'EPERM' || err.code === 'EBUSY') && attempt < 4) {
+        sleepSync(25 * (attempt + 1));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+function isSameLockIdentity(a, b) {
+  if (!a || !b) return false;
+  return (
+    a.dev === b.dev
+    && a.ino === b.ino
+    && a.mtimeMs === b.mtimeMs
+    && a.size === b.size
+    && a.attemptId === b.attemptId
+    && a.pid === b.pid
+  );
+}
+
+function inspectTaskLock(lockPath, staleMs = DEFAULT_LOCK_STALE_MS, options = {}) {
+  const corruptGraceMs = typeof options.corruptGraceMs === 'number'
+    ? options.corruptGraceMs
+    : DEFAULT_CORRUPT_LOCK_GRACE_MS;
+
+  let st;
+  try {
+    st = fs.statSync(lockPath);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return { exists: false, state: 'NONE', lock: null, identity: null };
+    }
+    return { exists: true, state: 'ACTIVE', lock: { unreadable: true }, identity: null };
+  }
+
+  const identity = {
+    dev: st.dev,
+    ino: st.ino,
+    mtimeMs: st.mtimeMs,
+    size: st.size,
+    attemptId: null,
+    pid: null,
+  };
+
+  let raw;
+  try {
+    raw = fs.readFileSync(lockPath, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return { exists: false, state: 'NONE', lock: null, identity: null };
+    }
+    const fileAgeMs = Math.max(0, Date.now() - st.mtimeMs);
+    if (fileAgeMs < corruptGraceMs) {
+      return { exists: true, state: 'ACTIVE', lock: { initializing: true }, identity };
+    }
+    return { exists: true, state: 'ABANDONED', lock: { corrupt: true }, identity };
   }
 
   let data = null;
   try {
-    data = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    data = JSON.parse(raw);
   } catch {
-    return {
-      exists: true,
-      state: 'ABANDONED',
-      lock: { corrupt: true },
-    };
+    const fileAgeMs = Math.max(0, Date.now() - st.mtimeMs);
+    if (fileAgeMs < corruptGraceMs) {
+      return { exists: true, state: 'ACTIVE', lock: { initializing: true }, identity };
+    }
+    return { exists: true, state: 'ABANDONED', lock: { corrupt: true }, identity };
   }
 
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return { exists: true, state: 'ABANDONED', lock: { corrupt: true } };
+    const fileAgeMs = Math.max(0, Date.now() - st.mtimeMs);
+    if (fileAgeMs < corruptGraceMs) {
+      return { exists: true, state: 'ACTIVE', lock: { initializing: true }, identity };
+    }
+    return { exists: true, state: 'ABANDONED', lock: { corrupt: true }, identity };
   }
+
+  identity.attemptId = data.attemptId ?? null;
+  identity.pid = data.pid ?? null;
 
   const startedMs = data.startedAt ? Date.parse(data.startedAt) : NaN;
   let ageMs = Number.isFinite(startedMs) ? (Date.now() - startedMs) : NaN;
   if (!Number.isFinite(ageMs)) {
-    try {
-      ageMs = Date.now() - fs.statSync(lockPath).mtimeMs;
-    } catch {
-      ageMs = 0;
-    }
+    ageMs = Math.max(0, Date.now() - st.mtimeMs);
   }
 
   const sameHost = !data.host || data.host === os.hostname();
   if (sameHost) {
     if (isPidAlive(data.pid)) {
-      return { exists: true, state: 'ACTIVE', lock: data };
+      return { exists: true, state: 'ACTIVE', lock: data, identity };
     }
-    return { exists: true, state: 'ABANDONED', lock: data };
+    return { exists: true, state: 'ABANDONED', lock: data, identity };
   }
 
   if (ageMs > staleMs) {
-    return { exists: true, state: 'ABANDONED', lock: data };
+    return { exists: true, state: 'ABANDONED', lock: data, identity };
   }
-  return { exists: true, state: 'ACTIVE', lock: data };
+  return { exists: true, state: 'ACTIVE', lock: data, identity };
+}
+
+function tryAcquireReclaimLock(reclaimPath, corruptGraceMs) {
+  const reclaimAttemptId = crypto.randomBytes(8).toString('hex');
+  const reclaimPayload = JSON.stringify({
+    pid: process.pid,
+    host: os.hostname(),
+    attemptId: reclaimAttemptId,
+    startedAt: new Date().toISOString(),
+  }, null, 2) + '\n';
+  const dir = path.dirname(reclaimPath);
+  const reclaimTmp = writeTempFileFsync(dir, '.qa-reclaim', reclaimPayload);
+  try {
+    let pub = publishFileExclusive(reclaimTmp, reclaimPath, reclaimPayload);
+    if (pub.ok) {
+      return { ok: true, attemptId: reclaimAttemptId };
+    }
+    const reclaimInfo = inspectTaskLock(reclaimPath, DEFAULT_RECLAIM_LOCK_STALE_MS, { corruptGraceMs });
+    if (reclaimInfo.state === 'ABANDONED' && reclaimInfo.identity) {
+      try {
+        const curStat = fs.statSync(reclaimPath);
+        if (
+          curStat.dev === reclaimInfo.identity.dev
+          && curStat.ino === reclaimInfo.identity.ino
+          && curStat.mtimeMs === reclaimInfo.identity.mtimeMs
+          && curStat.size === reclaimInfo.identity.size
+        ) {
+          fs.unlinkSync(reclaimPath);
+        }
+      } catch {}
+      pub = publishFileExclusive(reclaimTmp, reclaimPath, reclaimPayload);
+      if (pub.ok) {
+        return { ok: true, attemptId: reclaimAttemptId };
+      }
+    }
+    return { ok: false, attemptId: null };
+  } finally {
+    try {
+      if (fs.existsSync(reclaimTmp)) fs.unlinkSync(reclaimTmp);
+    } catch {}
+  }
 }
 
 function acquireTaskLock(lockPath, metadata, options = {}) {
   const waitMs = typeof options.lockWaitMs === 'number' ? options.lockWaitMs : 250;
   const staleMs = typeof options.lockStaleMs === 'number' ? options.lockStaleMs : DEFAULT_LOCK_STALE_MS;
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  const corruptGraceMs = typeof options.corruptGraceMs === 'number'
+    ? options.corruptGraceMs
+    : DEFAULT_CORRUPT_LOCK_GRACE_MS;
+  const lockDir = path.dirname(lockPath);
+  fs.mkdirSync(lockDir, { recursive: true });
 
+  const payload = JSON.stringify({
+    pid: process.pid,
+    host: os.hostname(),
+    ...metadata,
+  }, null, 2) + '\n';
+
+  let tmpPath;
+  try {
+    tmpPath = writeTempFileFsync(lockDir, '.qa-lock', payload);
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'LOCK_ERROR',
+      message: `Failed to acquire task verification lock: ${err.message}`,
+    };
+  }
+
+  let tmpMoved = false;
+  const reclaimPath = `${lockPath}.reclaim`;
   const deadline = Date.now() + Math.max(0, waitMs);
-  while (true) {
-    let fd;
-    try {
-      fd = fs.openSync(lockPath, 'wx');
-      const payload = JSON.stringify({
-        pid: process.pid,
-        host: os.hostname(),
-        ...metadata,
-      }, null, 2) + '\n';
-      fs.writeFileSync(fd, payload, 'utf8');
-      fs.fsyncSync(fd);
-      fs.closeSync(fd);
-      return { ok: true };
-    } catch (err) {
-      if (fd !== undefined) {
-        try { fs.closeSync(fd); } catch {}
-      }
-      if (!err || err.code !== 'EEXIST') {
+  try {
+    while (true) {
+      let pub;
+      try {
+        pub = publishFileExclusive(tmpPath, lockPath, payload);
+      } catch (err) {
         return {
           ok: false,
           code: 'LOCK_ERROR',
           message: `Failed to acquire task verification lock: ${err.message}`,
         };
       }
+      if (pub.ok) {
+        return { ok: true };
+      }
 
-      const info = inspectTaskLock(lockPath, staleMs);
-      if (info.state === 'ABANDONED') {
-        try { fs.unlinkSync(lockPath); } catch {}
+      const info = inspectTaskLock(lockPath, staleMs, { corruptGraceMs });
+      if (info.state === 'NONE') {
         continue;
+      }
+
+      if (info.state === 'ABANDONED') {
+        let reclaim;
+        try {
+          reclaim = tryAcquireReclaimLock(reclaimPath, corruptGraceMs);
+        } catch (err) {
+          return {
+            ok: false,
+            code: 'LOCK_ERROR',
+            message: `Failed to acquire task verification reclaim lock: ${err.message}`,
+          };
+        }
+
+        if (!reclaim.ok) {
+          if (Date.now() < deadline) {
+            sleepSync(25);
+            continue;
+          }
+          return {
+            ok: false,
+            code: 'VERIFICATION_IN_PROGRESS',
+            lock: info.lock,
+            message: `Another verification attempt is already running for this task (pid ${info.lock?.pid ?? 'unknown'}).`,
+          };
+        }
+
+        try {
+          const recheck = inspectTaskLock(lockPath, staleMs, { corruptGraceMs });
+          if (recheck.state === 'NONE') {
+            const retryPub = publishFileExclusive(tmpPath, lockPath, payload);
+            if (retryPub.ok) {
+              return { ok: true };
+            }
+          } else if (recheck.state === 'ABANDONED' && isSameLockIdentity(info.identity, recheck.identity)) {
+            replaceFileAtomic(tmpPath, lockPath);
+            tmpMoved = true;
+            return { ok: true };
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            code: 'LOCK_ERROR',
+            message: `Failed to reclaim abandoned verification lock: ${err.message}`,
+          };
+        } finally {
+          releaseTaskLock(reclaimPath, reclaim.attemptId);
+        }
       }
 
       if (Date.now() < deadline) {
@@ -594,6 +840,12 @@ function acquireTaskLock(lockPath, metadata, options = {}) {
         lock: info.lock,
         message: `Another verification attempt is already running for this task (pid ${info.lock?.pid ?? 'unknown'}).`,
       };
+    }
+  } finally {
+    if (!tmpMoved) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {}
     }
   }
 }
@@ -770,6 +1022,34 @@ function normalizeProcessExitCode(code) {
   return 1;
 }
 
+function readFileTail(filePath, maxBytes = DEFAULT_OUTPUT_TAIL_BYTES) {
+  let fd;
+  try {
+    const st = fs.statSync(filePath);
+    const totalBytes = st.size;
+    if (totalBytes === 0 || maxBytes <= 0) {
+      return { text: '', truncated: totalBytes > 0, totalBytes };
+    }
+    const readBytes = Math.min(totalBytes, maxBytes);
+    const startPos = Math.max(0, totalBytes - readBytes);
+    const buf = Buffer.alloc(readBytes);
+    fd = fs.openSync(filePath, 'r');
+    const bytesRead = fs.readSync(fd, buf, 0, readBytes, startPos);
+    const truncated = startPos > 0;
+    let text = buf.subarray(0, bytesRead).toString('utf8');
+    if (truncated) {
+      text = text.replace(/^\uFFFD+/, '');
+    }
+    return { text, truncated, totalBytes };
+  } catch {
+    return { text: '', truncated: false, totalBytes: 0 };
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch {}
+    }
+  }
+}
+
 function runVerification(options = {}) {
   const {
     targetDir,
@@ -779,6 +1059,7 @@ function runVerification(options = {}) {
     taskId = null,
     timeoutMs = null,
     jsonMode = false,
+    outputTailBytes = DEFAULT_OUTPUT_TAIL_BYTES,
     lockWaitMs,
     lockStaleMs,
     onEvent,
@@ -964,70 +1245,121 @@ function runVerification(options = {}) {
     emit('checks_start', { total: requiredChecks.length });
     const checks = [];
     const effectiveTimeout = timeoutMs || loaded.verifyTimeoutMs || undefined;
+    const outputTempDir = jsonMode
+      ? fs.mkdtempSync(path.join(os.tmpdir(), 'agent-harness-verify-out-'))
+      : null;
 
-    for (let i = 0; i < requiredChecks.length; i++) {
-      const cmd = requiredChecks[i];
-      emit('check_start', { index: i + 1, total: requiredChecks.length, command: cmd });
-      const t0 = Date.now();
-      const res = spawnSync(cmd, {
-        cwd: targetDir,
-        stdio: jsonMode ? ['ignore', 'pipe', 'pipe'] : 'inherit',
-        shell: true,
-        timeout: effectiveTimeout,
-      });
-      const durationMs = Date.now() - t0;
-      const outcome = evaluateCommandOutcome(res);
-      const entry = {
-        index: i + 1,
-        command: cmd,
-        status: outcome.status,
-        exitCode: outcome.exitCode,
-        signal: outcome.signal,
-        timedOut: outcome.timedOut,
-        durationMs,
-      };
-      checks.push(entry);
+    try {
+      for (let i = 0; i < requiredChecks.length; i++) {
+        const cmd = requiredChecks[i];
+        emit('check_start', { index: i + 1, total: requiredChecks.length, command: cmd });
+        const t0 = Date.now();
+        let res;
+        let outPath = null;
+        let errPath = null;
 
-      if (!outcome.passed) {
-        const failureCode = outcome.timedOut ? 'CHECK_TIMEOUT' : 'CHECK_FAILED';
-        const failureReason = outcome.timedOut
-          ? `Check timed out after ${effectiveTimeout}ms: ${cmd}`
-          : `Check failed (${outcome.signal ? `signal ${outcome.signal}` : `exit code ${outcome.exitCode ?? 1}`}): ${cmd}`;
-        emit('check_fail', { entry, total: requiredChecks.length, standardsMode: config.standardsMode });
-        let failEvidence = null;
-        if (recordQa) {
-          failEvidence = {
-            ...makeBaseEvidence(),
-            completedAt: new Date().toISOString(),
-            status: 'FAIL',
-            failureCode,
-            failureReason,
-            guardrails: {
-              status: guardRes.status,
-              code: guardRes.code,
-              reason: guardRes.reason,
-              changedFilesCount: guardRes.changedFilesCount,
-              violatedPaths: guardRes.violatedPaths,
-              totalLines: guardRes.totalLines,
-            },
-            checks,
-          };
-          writeEvidence(failEvidence);
+        if (jsonMode && outputTempDir) {
+          outPath = path.join(outputTempDir, `check-${i + 1}.stdout.log`);
+          errPath = path.join(outputTempDir, `check-${i + 1}.stderr.log`);
+          let outFd;
+          let errFd;
+          try {
+            outFd = fs.openSync(outPath, 'w');
+            errFd = fs.openSync(errPath, 'w');
+            res = spawnSync(cmd, {
+              cwd: targetDir,
+              stdio: ['ignore', outFd, errFd],
+              shell: true,
+              timeout: effectiveTimeout,
+            });
+          } finally {
+            if (outFd !== undefined) {
+              try { fs.closeSync(outFd); } catch {}
+            }
+            if (errFd !== undefined) {
+              try { fs.closeSync(errFd); } catch {}
+            }
+          }
+        } else {
+          res = spawnSync(cmd, {
+            cwd: targetDir,
+            stdio: 'inherit',
+            shell: true,
+            timeout: effectiveTimeout,
+          });
         }
-        return {
-          ok: false,
-          code: failureCode,
-          reason: failureReason,
-          exitCode: normalizeProcessExitCode(outcome.exitCode),
-          checks,
-          guardrails: guardRes,
-          evidencePath: taskPaths ? taskPaths.evidencePath : null,
-          evidence: failEvidence,
-          config,
-        };
-      }
 
-      emit('check_pass', { entry, total: requiredChecks.length });
+        const durationMs = Date.now() - t0;
+        const outcome = evaluateCommandOutcome(res);
+        const entry = {
+          index: i + 1,
+          command: cmd,
+          status: outcome.status,
+          exitCode: outcome.exitCode,
+          signal: outcome.signal,
+          timedOut: outcome.timedOut,
+          durationMs,
+        };
+
+        if (!outcome.passed && jsonMode && outPath && errPath) {
+          const stdoutTail = readFileTail(outPath, outputTailBytes);
+          const stderrTail = readFileTail(errPath, outputTailBytes);
+          entry.stdout = stdoutTail.text;
+          entry.stderr = stderrTail.text;
+          entry.stdoutTruncated = stdoutTail.truncated;
+          entry.stderrTruncated = stderrTail.truncated;
+        }
+
+        checks.push(entry);
+
+        if (!outcome.passed) {
+          const failureCode = outcome.timedOut ? 'CHECK_TIMEOUT' : 'CHECK_FAILED';
+          const detail = outcome.signal
+            ? `signal ${outcome.signal}`
+            : (outcome.errorCode ? `error ${outcome.errorCode}` : `exit code ${outcome.exitCode ?? 1}`);
+          const failureReason = outcome.timedOut
+            ? `Check timed out after ${effectiveTimeout}ms: ${cmd}`
+            : `Check failed (${detail}): ${cmd}`;
+          emit('check_fail', { entry, total: requiredChecks.length, standardsMode: config.standardsMode });
+          let failEvidence = null;
+          if (recordQa) {
+            failEvidence = {
+              ...makeBaseEvidence(),
+              completedAt: new Date().toISOString(),
+              status: 'FAIL',
+              failureCode,
+              failureReason,
+              guardrails: {
+                status: guardRes.status,
+                code: guardRes.code,
+                reason: guardRes.reason,
+                changedFilesCount: guardRes.changedFilesCount,
+                violatedPaths: guardRes.violatedPaths,
+                totalLines: guardRes.totalLines,
+              },
+              checks,
+            };
+            writeEvidence(failEvidence);
+          }
+          return {
+            ok: false,
+            code: failureCode,
+            reason: failureReason,
+            exitCode: normalizeProcessExitCode(outcome.exitCode),
+            checks,
+            guardrails: guardRes,
+            evidencePath: taskPaths ? taskPaths.evidencePath : null,
+            evidence: failEvidence,
+            config,
+          };
+        }
+
+        emit('check_pass', { entry, total: requiredChecks.length });
+      }
+    } finally {
+      if (outputTempDir) {
+        fs.rmSync(outputTempDir, { recursive: true, force: true });
+      }
     }
 
     let finalEvidence = null;
@@ -1341,6 +1673,8 @@ module.exports = {
   EVIDENCE_FILENAME,
   LOCK_FILENAME,
   DEFAULT_LOCK_STALE_MS,
+  DEFAULT_CORRUPT_LOCK_GRACE_MS,
+  DEFAULT_OUTPUT_TAIL_BYTES,
   matchesPattern,
   resolveTaskPaths,
   loadVerifyConfig,
