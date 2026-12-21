@@ -957,11 +957,16 @@ test('LIGHT MEDIUM handoff (Patch 3): medium-light.md and HANDOFF.md template co
     assert.match(wfMd, /gitignored/i);
     assert.match(wfMd, /Never include secrets, credentials, PII, or raw private traces/i);
     assert.match(wfMd, /Memory & ADR discipline/i);
+    assert.match(wfMd, /MISSING_VERIFY_CONFIG/);
+    assert.match(wfMd, /\.agents\/config\.json.*verify/i);
+    assert.match(wfMd, /retrieve the sanitized handoff note.*restore it to `\.agent-work\/<TASK_ID>\/HANDOFF\.md`/i);
     assert.match(wfMd, /release-check --task <TASK_ID>/);
     assert.match(wfMd, /The verifier \(`release-check`\) is the source of the release result/i);
 
     const tplMd = fs.readFileSync(path.join(dir, '.agents', 'templates', 'HANDOFF.md'), 'utf8');
     assert.ok(tplMd.includes('{{TASK_ID}}'));
+    assert.match(tplMd, /file `status`: `PASS \| FAIL \| IN_PROGRESS \| absent`/);
+    assert.match(tplMd, /exact `code`.*READY \| MISSING_EVIDENCE \| STALE_CHECKOUT/);
     for (const heading of [
       '## Intended Behavior',
       '## Touched Paths',

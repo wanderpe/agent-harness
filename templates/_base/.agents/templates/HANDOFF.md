@@ -3,7 +3,8 @@
 - **Task Path:** `.agent-work/{{TASK_ID}}/HANDOFF.md`
 - **Branch / Checkpoint:** `<branch> @ <git rev-parse --short HEAD>`
 - **Issue / Ticket:** `<URL or ID>`
-- **Evidence Record:** `.agent-work/{{TASK_ID}}/QA_EVIDENCE.json` (`NOT_RUN | STALE | FAIL | READY` — confirm with `npx create-agent-harness release-check --task {{TASK_ID}}`)
+- **Evidence Record:** `.agent-work/{{TASK_ID}}/QA_EVIDENCE.json` (file `status`: `PASS | FAIL | IN_PROGRESS | absent`)
+- **Release Check:** `npx create-agent-harness release-check --task {{TASK_ID}}` (exact `code`, e.g. `READY | MISSING_EVIDENCE | STALE_CHECKOUT | STALE_HEAD | VERIFICATION_FAILED | MISSING_VERIFY_CONFIG`)
 - **Memory / ADR Links:** `<.agents/memory/... or ADR path, if applicable>`
 
 ## Intended Behavior
@@ -25,7 +26,7 @@
 ## Last Verification
 
 - **Command:** `<command>`
-- **Candidate / Status:** `<short SHA or dirty worktree> — <PASS | FAIL | NOT_RUN>` (distinguish current candidate QA from earlier runs)
+- **Candidate / Status:** `<short SHA or dirty worktree> — release-check <code> (and QA_EVIDENCE.json status if present; record exact values, do not paraphrase)`
 
 ## Open Risks
 

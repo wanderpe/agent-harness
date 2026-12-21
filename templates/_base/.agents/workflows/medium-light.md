@@ -18,6 +18,7 @@ A lightweight handoff workflow for scoped work where reconstructing decisions or
 
 - Routine `LIGHT MEDIUM` work creates **only one human-readable task record**: `.agent-work/<TASK_ID>/HANDOFF.md` (seeded from [HANDOFF.md](../templates/HANDOFF.md)).
 - Machine-checkable release readiness lives in `.agent-work/<TASK_ID>/QA_EVIDENCE.json`, written only by `npx create-agent-harness verify --record-qa --task <TASK_ID>` and checked read-only by `npx create-agent-harness release-check --task <TASK_ID>`.
+- **Prerequisite (`config.verify`):** `verify --record-qa` requires at least one meaningful command in `.agents/config.json` `"verify"`. `base-only` installs default to `[]` and fail with `MISSING_VERIFY_CONFIG`. Configure a real check before recording QA, or report the `MISSING_VERIFY_CONFIG` gap explicitly in `HANDOFF.md` — never claim readiness without a configured check.
 - Editing `HANDOFF.md` never invalidates fresh `QA_EVIDENCE.json` and never promotes missing, failed, or stale QA.
 
 ## 3. Authoring & Transfer (At an Actual Transfer Point)
@@ -34,9 +35,9 @@ A lightweight handoff workflow for scoped work where reconstructing decisions or
 
 ## 4. Resume & Completion (Successor Steps)
 
-1. Read the original issue/prompt, `.agent-work/<TASK_ID>/HANDOFF.md`, and linked repo memory.
+1. Read the original issue/prompt, `.agent-work/<TASK_ID>/HANDOFF.md`, and linked repo memory. On a fresh workstation where `.agent-work/<TASK_ID>/HANDOFF.md` is absent (because `.agent-work/` is gitignored), retrieve the sanitized handoff note from the agreed PR draft, issue comment, or shared handoff location and restore it to `.agent-work/<TASK_ID>/HANDOFF.md` (or read it directly from that shared location) before running local resume steps.
 2. Inspect the actual branch, `git status`, and `git diff` to verify claimed edits and remaining callers against the code.
 3. Run `npx create-agent-harness release-check --task <TASK_ID>` to distinguish current candidate QA from earlier or stale evidence.
 4. Complete remaining callers/work and add targeted regression coverage (any code edit invalidates prior QA).
-5. Run `npx create-agent-harness verify --record-qa --task <TASK_ID>` and `npx create-agent-harness release-check --task <TASK_ID>`.
+5. Run `npx create-agent-harness verify --record-qa --task <TASK_ID>` and `npx create-agent-harness release-check --task <TASK_ID>`. If `verify --record-qa` fails with `MISSING_VERIFY_CONFIG`, configure at least one meaningful command in `.agents/config.json` `"verify"` first (or report the gap in `HANDOFF.md` instead of claiming readiness).
 6. Refresh `HANDOFF.md` with final verification status and unresolved risks. **The verifier (`release-check`) is the source of the release result.**
