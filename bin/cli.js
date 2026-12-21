@@ -1261,19 +1261,23 @@ function findBrokenMarkdownLinks(targetDir) {
     const scannable = [];
     let activeFence = null;
     for (const line of raw.split(/\r?\n/)) {
-      const fenceMatch = line.match(/^[ \t]*(`{3,}|~{3,})/);
+      const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
       if (fenceMatch) {
         const marker = fenceMatch[1];
+        const rest = fenceMatch[2];
         if (!activeFence) {
-          activeFence = marker;
+          if (!(marker[0] === '`' && rest.includes('`'))) {
+            activeFence = marker;
+            continue;
+          }
         } else if (
           marker[0] === activeFence[0]
           && marker.length >= activeFence.length
-          && line.slice(fenceMatch[0].length).trim() === ''
+          && rest.trim() === ''
         ) {
           activeFence = null;
+          continue;
         }
-        continue;
       }
       if (!activeFence) scannable.push(line);
     }
@@ -1642,8 +1646,13 @@ function handleUpdate(args) {
   console.log(`  ${c.cyan}Refreshed:${c.reset} agents/, skills/, scripts/, templates/, workflows/, context-policy.md, master-agent.md`);
   console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters`);
   const rootAgentsMd = path.join(targetDir, 'AGENTS.md');
+  const taskRoutingExists = fs.existsSync(path.join(targetAgentsDir, 'workflows', 'task-routing.md'));
   if (fs.existsSync(rootAgentsMd) && !fs.readFileSync(rootAgentsMd, 'utf8').includes('task-routing.md')) {
-    console.log(`  ${c.yellow}Optional opt-in:${c.reset} Add the ${c.cyan}## Task Routing${c.reset} snippet from ${c.cyan}.agents/workflows/task-routing.md${c.reset} to ${c.cyan}AGENTS.md${c.reset} (in-flight ${c.cyan}.agent-work/${c.reset} tasks stay on their current workflow).`);
+    if (dryRun && !taskRoutingExists) {
+      console.log(`  ${c.yellow}Optional opt-in:${c.reset} Run ${c.cyan}npx create-agent-harness update${c.reset} (without --dry-run) to install ${c.cyan}.agents/workflows/task-routing.md${c.reset}, then add its ${c.cyan}## Task Routing${c.reset} snippet to ${c.cyan}AGENTS.md${c.reset} (in-flight ${c.cyan}.agent-work/${c.reset} tasks stay on their current workflow).`);
+    } else if (taskRoutingExists) {
+      console.log(`  ${c.yellow}Optional opt-in:${c.reset} Add the ${c.cyan}## Task Routing${c.reset} snippet from ${c.cyan}.agents/workflows/task-routing.md${c.reset} to ${c.cyan}AGENTS.md${c.reset} (in-flight ${c.cyan}.agent-work/${c.reset} tasks stay on their current workflow).`);
+    }
   }
   console.log('');
 }

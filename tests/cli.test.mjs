@@ -770,15 +770,74 @@ test('workflow discovery: prunes deprecated workflows, honors manual-only flags,
   }
 });
 
-test('additive routing (Patch 2): task-routing contract covers all 6 signals and update preserves customized AGENTS.md + in-flight tasks', () => {
+function setupPrePatch2Fixture() {
   const dir = makeTempDir('patch2-routing');
+  const initRes = runCli(['--stack', 'nextjs', '--mode', 'existing'], dir);
+  assert.equal(initRes.status, 0, initRes.stderr);
+
+  const routingPath = path.join(dir, '.agents', 'workflows', 'task-routing.md');
+  const agentsPath = path.join(dir, 'AGENTS.md');
+  const customAgents = '# Custom Repo AGENTS\nCUSTOM_AGENTS_SENTINEL\n';
+  fs.writeFileSync(agentsPath, customAgents, 'utf8');
+
+  const convPath = path.join(dir, '.agents', 'memory', 'conventions.md');
+  const customConv = fs.readFileSync(convPath, 'utf8') + '\nCUSTOM_CONV_PATCH2\n';
+  fs.writeFileSync(convPath, customConv, 'utf8');
+
+  const rulesPath = path.join(dir, '.agents', 'rules', 'codebase-standards.md');
+  const customRules = fs.readFileSync(rulesPath, 'utf8') + '\nCUSTOM_RULES_PATCH2\n';
+  fs.writeFileSync(rulesPath, customRules, 'utf8');
+
+  const exPath = path.join(dir, '.agents', 'examples', 'README.md');
+  const customEx = fs.readFileSync(exPath, 'utf8') + '\nCUSTOM_EXAMPLES_PATCH2\n';
+  fs.writeFileSync(exPath, customEx, 'utf8');
+
+  const cfgPath = path.join(dir, '.agents', 'config.json');
+  const customCfg = {
+    ...JSON.parse(fs.readFileSync(cfgPath, 'utf8')),
+    onboarded: true,
+    verify: ['node -e "process.exit(0)"'],
+    guardrails: { protectedPaths: ['.env', 'secrets/*'], maxFilesChanged: 12, maxDiffLines: 400 },
+  };
+  fs.writeFileSync(cfgPath, JSON.stringify(customCfg, null, 2), 'utf8');
+
+  const inFlightDir = path.join(dir, '.agent-work', 'feat', 'in-flight');
+  fs.mkdirSync(inFlightDir, { recursive: true });
+  const stateJson = JSON.stringify({ task_id: 'feat/in-flight', complexity: 'MEDIUM', current_node: 'node_2_implementation' }, null, 2);
+  const contextMd = '# Active Task Context\nIN_FLIGHT_SENTINEL\n';
+  fs.writeFileSync(path.join(inFlightDir, 'STATE.json'), stateJson, 'utf8');
+  fs.writeFileSync(path.join(inFlightDir, 'TASK_CONTEXT.md'), contextMd, 'utf8');
+
+  // Remove task-routing.md & its wrapper to simulate upgrading from pre-Patch-2
+  fs.unlinkSync(routingPath);
+  fs.rmSync(path.join(dir, '.agents', 'skills', 'task-routing'), { recursive: true, force: true });
+
+  return {
+    dir,
+    routingPath,
+    agentsPath,
+    customAgents,
+    convPath,
+    customConv,
+    rulesPath,
+    customRules,
+    exPath,
+    customEx,
+    cfgPath,
+    customCfg,
+    inFlightDir,
+    stateJson,
+    contextMd,
+  };
+}
+
+test('additive routing (Patch 2): task-routing.md covers all 6 routing signals, invariants, opt-in, and rollback', () => {
+  const dir = makeTempDir('patch2-contract');
   try {
     const initRes = runCli(['--stack', 'nextjs', '--mode', 'existing'], dir);
     assert.equal(initRes.status, 0, initRes.stderr);
 
-    const routingPath = path.join(dir, '.agents', 'workflows', 'task-routing.md');
-    const routingMd = fs.readFileSync(routingPath, 'utf8');
-    // Verify all 6 required routing signals plus invariants, opt-in, and rollback
+    const routingMd = fs.readFileSync(path.join(dir, '.agents', 'workflows', 'task-routing.md'), 'utf8');
     assert.match(routingMd, /Explicit workflow request/i);
     assert.match(routingMd, /prerequisite.*missing|missing.*prerequisite/i);
     assert.match(routingMd, /Urgent incident or live validation/i);
@@ -789,82 +848,90 @@ test('additive routing (Patch 2): task-routing contract covers all 6 signals and
     assert.match(routingMd, /Clear localized fix \(`SMALL`\)/i);
     assert.match(routingMd, /never by file count/i);
     assert.match(routingMd, /New risk discovered after edits/i);
+    assert.match(routingMd, /Precedence & Gate Invariants/i);
     assert.match(routingMd, /Existing-Install Opt-In/i);
     assert.match(routingMd, /\*\*Rollback:\*\*/i);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
 
-    // Simulate an existing pre-Patch-2 repo with customized guidance, config, and active task state
-    const agentsPath = path.join(dir, 'AGENTS.md');
-    const customAgents = '# Custom Repo AGENTS\nCUSTOM_AGENTS_SENTINEL\n';
-    fs.writeFileSync(agentsPath, customAgents, 'utf8');
-
-    const convPath = path.join(dir, '.agents', 'memory', 'conventions.md');
-    const customConv = fs.readFileSync(convPath, 'utf8') + '\nCUSTOM_CONV_PATCH2\n';
-    fs.writeFileSync(convPath, customConv, 'utf8');
-
-    const rulesPath = path.join(dir, '.agents', 'rules', 'codebase-standards.md');
-    const customRules = fs.readFileSync(rulesPath, 'utf8') + '\nCUSTOM_RULES_PATCH2\n';
-    fs.writeFileSync(rulesPath, customRules, 'utf8');
-
-    const exPath = path.join(dir, '.agents', 'examples', 'README.md');
-    const customEx = fs.readFileSync(exPath, 'utf8') + '\nCUSTOM_EXAMPLES_PATCH2\n';
-    fs.writeFileSync(exPath, customEx, 'utf8');
-
-    const cfgPath = path.join(dir, '.agents', 'config.json');
-    const customCfg = {
-      ...JSON.parse(fs.readFileSync(cfgPath, 'utf8')),
-      onboarded: true,
-      verify: ['node -e "process.exit(0)"'],
-      guardrails: { protectedPaths: ['.env', 'secrets/*'], maxFilesChanged: 12, maxDiffLines: 400 },
+test('additive routing (Patch 2): update handles dry-run opt-in tip, installs routing, and preserves user files + in-flight tasks', () => {
+  const fx = setupPrePatch2Fixture();
+  try {
+    const assertUserFilesIntact = () => {
+      assert.equal(fs.readFileSync(fx.agentsPath, 'utf8'), fx.customAgents);
+      assert.equal(fs.readFileSync(fx.convPath, 'utf8'), fx.customConv);
+      assert.equal(fs.readFileSync(fx.rulesPath, 'utf8'), fx.customRules);
+      assert.equal(fs.readFileSync(fx.exPath, 'utf8'), fx.customEx);
+      const updatedCfg = JSON.parse(fs.readFileSync(fx.cfgPath, 'utf8'));
+      assert.equal(updatedCfg.onboarded, true);
+      assert.deepEqual(updatedCfg.verify, fx.customCfg.verify);
+      assert.deepEqual(updatedCfg.guardrails, fx.customCfg.guardrails);
+      assert.equal(fs.readFileSync(path.join(fx.inFlightDir, 'STATE.json'), 'utf8'), fx.stateJson);
+      assert.equal(fs.readFileSync(path.join(fx.inFlightDir, 'TASK_CONTEXT.md'), 'utf8'), fx.contextMd);
     };
-    fs.writeFileSync(cfgPath, JSON.stringify(customCfg, null, 2), 'utf8');
 
-    const inFlightDir = path.join(dir, '.agent-work', 'feat', 'in-flight');
-    fs.mkdirSync(inFlightDir, { recursive: true });
-    const stateJson = JSON.stringify({ task_id: 'feat/in-flight', complexity: 'MEDIUM', current_node: 'node_2_implementation' }, null, 2);
-    const contextMd = '# Active Task Context\nIN_FLIGHT_SENTINEL\n';
-    fs.writeFileSync(path.join(inFlightDir, 'STATE.json'), stateJson, 'utf8');
-    fs.writeFileSync(path.join(inFlightDir, 'TASK_CONTEXT.md'), contextMd, 'utf8');
+    // Dry run must NOT install task-routing.md and must say a real update is required first
+    const dryRes = runCli(['update', '--dry-run'], fx.dir);
+    assert.equal(dryRes.status, 0, dryRes.stderr);
+    const plainDryOut = dryRes.stdout.replace(/\x1b\[[0-9;]*m/g, '');
+    assert.ok(!fs.existsSync(fx.routingPath), 'update --dry-run must not create task-routing.md');
+    assert.match(plainDryOut, /Optional opt-in:.*npx create-agent-harness update \(without --dry-run\) to install \.agents\/workflows\/task-routing\.md/);
+    assertUserFilesIntact();
 
-    // Remove task-routing.md & its wrapper to simulate upgrading from pre-Patch-2
-    fs.unlinkSync(routingPath);
-    fs.rmSync(path.join(dir, '.agents', 'skills', 'task-routing'), { recursive: true, force: true });
-
-    const upd1 = runCli(['update'], dir);
+    // Real update installs task-routing.md + wrapper, preserves user state, and shows post-update tip
+    const upd1 = runCli(['update'], fx.dir);
     assert.equal(upd1.status, 0, upd1.stderr);
-    assert.match(upd1.stdout, /Optional opt-in:.*\.agents\/workflows\/task-routing\.md/);
-    assert.ok(fs.existsSync(routingPath), 'update must install task-routing.md');
-    assert.ok(fs.existsSync(path.join(dir, '.agents', 'skills', 'task-routing', 'SKILL.md')), 'update must sync task-routing skill wrapper');
-    assert.ok(fs.existsSync(path.join(dir, '.agents', 'workflows', 'multiple-agent-workflow.md')));
-    assert.ok(fs.existsSync(path.join(dir, '.agents', 'workflows', 'hotfix-workflow.md')));
-    assert.ok(fs.existsSync(path.join(dir, '.agents', 'workflows', 'live-test-and-hotfix.md')));
+    const plainUpd1Out = upd1.stdout.replace(/\x1b\[[0-9;]*m/g, '');
+    assert.match(plainUpd1Out, /Optional opt-in: Add the ## Task Routing snippet from \.agents\/workflows\/task-routing\.md/);
+    assert.ok(fs.existsSync(fx.routingPath), 'update must install task-routing.md');
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'skills', 'task-routing', 'SKILL.md')), 'update must sync task-routing skill wrapper');
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'multiple-agent-workflow.md')));
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'hotfix-workflow.md')));
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'live-test-and-hotfix.md')));
+    assertUserFilesIntact();
 
-    // All user-owned files and active tasks must remain byte-for-byte intact
-    assert.equal(fs.readFileSync(agentsPath, 'utf8'), customAgents);
-    assert.equal(fs.readFileSync(convPath, 'utf8'), customConv);
-    assert.equal(fs.readFileSync(rulesPath, 'utf8'), customRules);
-    assert.equal(fs.readFileSync(exPath, 'utf8'), customEx);
-    const updatedCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.equal(updatedCfg.onboarded, true);
-    assert.deepEqual(updatedCfg.verify, customCfg.verify);
-    assert.deepEqual(updatedCfg.guardrails, customCfg.guardrails);
-    assert.equal(fs.readFileSync(path.join(inFlightDir, 'STATE.json'), 'utf8'), stateJson);
-    assert.equal(fs.readFileSync(path.join(inFlightDir, 'TASK_CONTEXT.md'), 'utf8'), contextMd);
+    // Once user opts in, update stops printing the opt-in tip and keeps edits + in-flight tasks intact
+    const optedInAgents = fx.customAgents + '\n## Task Routing\n- Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md).\n';
+    fs.writeFileSync(fx.agentsPath, optedInAgents, 'utf8');
 
-    // Once user opts in, update stops printing the opt-in tip and doctor passes all link checks
-    const optedInAgents = customAgents + '\n## Task Routing\n- Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md).\n';
-    fs.writeFileSync(agentsPath, optedInAgents, 'utf8');
-
-    const upd2 = runCli(['update'], dir);
+    const upd2 = runCli(['update'], fx.dir);
     assert.equal(upd2.status, 0, upd2.stderr);
     assert.doesNotMatch(upd2.stdout, /Optional opt-in:/);
-    assert.equal(fs.readFileSync(agentsPath, 'utf8'), optedInAgents);
-    assert.equal(fs.readFileSync(path.join(inFlightDir, 'STATE.json'), 'utf8'), stateJson);
+    assert.equal(fs.readFileSync(fx.agentsPath, 'utf8'), optedInAgents);
+    assert.equal(fs.readFileSync(path.join(fx.inFlightDir, 'STATE.json'), 'utf8'), fx.stateJson);
+  } finally {
+    cleanupTempDir(fx.dir);
+  }
+});
 
-    const docRes = runCli(['doctor'], dir);
+test('additive routing (Patch 2): doctor validates links after opt-in and catches broken links after 4-space-indented backticks', () => {
+  const fx = setupPrePatch2Fixture();
+  try {
+    const upd = runCli(['update'], fx.dir);
+    assert.equal(upd.status, 0, upd.stderr);
+    fs.writeFileSync(
+      fx.agentsPath,
+      fx.customAgents + '\n## Task Routing\n- Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md).\n',
+      'utf8'
+    );
+
+    const docRes = runCli(['doctor'], fx.dir);
     assert.equal(docRes.status, 0, docRes.stdout + docRes.stderr);
     assert.match(docRes.stdout, /All relative markdown links in AGENTS\.md, INDEX\.md, examples, and roles resolve/);
     assert.match(docRes.stdout, /All 4 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
+
+    // 4-space-indented backticks are an indented code block, not a fence opener
+    fs.appendFileSync(
+      fx.routingPath,
+      '\n    ```\n\n[Broken](./missing-after-indented-backticks.md)\n',
+      'utf8'
+    );
+    const warnDoc = runCli(['doctor'], fx.dir);
+    assert.equal(warnDoc.status, 0, warnDoc.stdout + warnDoc.stderr);
+    assert.match(warnDoc.stdout, /Broken link in \.agents\/workflows\/task-routing\.md -> \.\/missing-after-indented-backticks\.md/);
   } finally {
-    cleanupTempDir(dir);
+    cleanupTempDir(fx.dir);
   }
 });
