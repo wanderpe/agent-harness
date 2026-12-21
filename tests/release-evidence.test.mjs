@@ -937,3 +937,42 @@ test('failed checks in --json mode return bounded stdout/stderr diagnostics with
   }
 });
 
+test('LIGHT MEDIUM resume lifecycle: fresh session distinguishes current vs stale QA across HANDOFF.md transfer and SMALL creates no handoff', () => {
+  const dir = setupRepo();
+  try {
+    // 1. SMALL no-handoff task passes release-check without creating HANDOFF.md
+    const smallRec = runCli(['verify', '--record-qa', '--task', 'fix/small-only', '--json'], dir);
+    assert.equal(smallRec.status, 0, smallRec.stdout + smallRec.stderr);
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', 'fix/small-only', '--json'], dir)).code, 'READY');
+    assert.equal(fs.existsSync(path.join(dir, '.agent-work', 'fix', 'small-only', 'HANDOFF.md')), false);
+
+    // 2. Predecessor edits src.js, records QA, writes one HANDOFF.md note -> still READY
+    const taskId = 'fix/handoff-flow';
+    const handoffPath = path.join(dir, '.agent-work', 'fix', 'handoff-flow', 'HANDOFF.md');
+    fs.writeFileSync(path.join(dir, 'src.js'), 'export const value = 2;\n', 'utf8');
+    const predRec = runCli(['verify', '--record-qa', '--task', taskId, '--json'], dir);
+    assert.equal(predRec.status, 0, predRec.stdout + predRec.stderr);
+    fs.writeFileSync(
+      handoffPath,
+      '# Task Handoff — fix/handoff-flow\n\n## Remaining Callers & Work\n- helper.js\n',
+      'utf8'
+    );
+    assert.equal(parseJsonStdout(runCli(['release-check', '--task', taskId, '--json'], dir)).code, 'READY');
+
+    // 3. Successor resumes and edits remaining caller helper.js -> QA is STALE despite HANDOFF.md
+    fs.writeFileSync(path.join(dir, 'helper.js'), 'export const helper = () => 2;\n', 'utf8');
+    const staleCheck = parseJsonStdout(runCli(['release-check', '--task', taskId, '--json'], dir));
+    assert.equal(staleCheck.ready, false);
+    assert.equal(staleCheck.code, 'STALE_CHECKOUT');
+
+    // 4. Successor re-verifies, refreshes HANDOFF.md, and release-check returns READY
+    const succRec = runCli(['verify', '--record-qa', '--task', taskId, '--json'], dir);
+    assert.equal(succRec.status, 0, succRec.stdout + succRec.stderr);
+    fs.appendFileSync(handoffPath, '\n## Last Verification\n- READY after updating helper.js\n', 'utf8');
+    const finalCheck = parseJsonStdout(runCli(['release-check', '--task', taskId, '--json'], dir));
+    assert.equal(finalCheck.ready, true);
+    assert.equal(finalCheck.code, 'READY');
+  } finally {
+    cleanupTempDir(dir);
+  }
+});

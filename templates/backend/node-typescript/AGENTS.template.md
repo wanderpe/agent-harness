@@ -22,13 +22,14 @@
 
 ## Complexity & Risk Routing
 - **Impact-Based Routing:** Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md) — classify by affected callers, behavior, reversibility, and handoff need (never file count alone).
-- **`SMALL` Fast-Path:** Localized fix with stable contract & understood callers -> reuse closest existing implementation, skip `.agent-work/` & `manage-state.ts`, add targeted coverage, run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` + `release-check --task <id>` for release-gated tasks).
+- **`SMALL` Fast-Path:** Localized fix with stable contract & understood callers -> reuse closest existing implementation, skip `.agent-work/` & `manage-state.ts` (no `HANDOFF.md`), add targeted coverage, run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` + `release-check --task <id>` for release-gated tasks).
 - **Risk-Triggered `LARGE` (Multi-Path):** Auth/permissions, payments, DB migrations, tenancy, public API contracts, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1) via [.agents/workflows/multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md).
 
 ## Workflow Routing
 | Task Type | Workflow | Command |
 | :--- | :--- | :--- |
 | Select route by impact, callers & handoff | [task-routing.md](.agents/workflows/task-routing.md) | `/task-routing` |
+| Scoped work with expected handoff (opt-in — `.agent-work/<task>/HANDOFF.md`) | [medium-light.md](.agents/workflows/medium-light.md) | `/medium-light` |
 | Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
 | Live API / Postman audit & fix | [api-test-and-hotfix.md](.agents/workflows/api-test-and-hotfix.md) | `/api-test-and-hotfix` |
 | Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
