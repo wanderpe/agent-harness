@@ -238,6 +238,12 @@ Optional `package.json` script aliases for JS/TS projects:
 
 > Local `QA_EVIDENCE.json` guards against accidental staleness during development. For deployment enforcement, run `verify --record-qa` / `release-check` inside a trusted CI job against the candidate revision.
 
+### Additive Task Routing (Opt-In for Existing Installs)
+
+- **Fresh installs** automatically wire `AGENTS.md` to `.agents/workflows/task-routing.md` (impact-based route selection by affected callers, behavior, reversibility, and handoff need rather than file count alone).
+- **Existing installs:** Run `npx create-agent-harness update` to install `.agents/workflows/task-routing.md` without modifying `AGENTS.md` or in-flight `.agent-work/` tasks, then review and paste the opt-in `## Task Routing` snippet from `.agents/workflows/task-routing.md` into your `AGENTS.md`.
+- **Rollback:** Revert that opt-in block from `AGENTS.md` and invoke existing workflows directly. In-flight `.agent-work/` notes and evidence remain untouched.
+
 ### Example `.agents/config.json`
 
 ```json

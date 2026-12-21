@@ -23,13 +23,15 @@
 5. **Token Optimization (Caveman Protocol)**: All agents operate under the `caveman` skill to maximize engineering signal and minimize token waste (terse output, zero filler, immediate code/diff delivery).
 
 ## Multi-Agent Workflow & Complexity Fast-Path
-- **`SMALL` Fast-Path (Zero-Ceremony):** If the task touches 1–2 files with no schema, auth, payment, or API contract changes, skip `manage-state.ts`, `STATE.json`, and `.agent-work/` artifacts. Read only the target file(s) and sibling tests, implement the minimal fix, run targeted tests, and run `npx create-agent-harness verify`.
-- **Risk-Triggered `LARGE` (Multi-Path):** If the task touches auth, payments, DB migrations, tenancy, or cross-domain boundaries, force `LARGE` and require 2 candidate options + trade-offs before Gate 1.
-- **`MEDIUM` / `LARGE` Pipeline:** Refer to `.agents/workflows/multiple-agent-workflow.md` for execution steps.
+- **Impact-Based Routing:** Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md) — classify by affected callers, behavior, reversibility, and handoff need (never file count alone).
+- **`SMALL` Fast-Path:** Localized fix with a stable contract, understood callers, and no expected handoff -> reuse the closest existing implementation, skip `.agent-work/` state ceremonies, add targeted coverage, and run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` and `release-check --task <id>` for release-gated tasks).
+- **Risk-Triggered `LARGE` (Multi-Path):** Auth/permissions, payments, DB migrations, tenancy, public API contracts, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
+- **`MEDIUM` / `LARGE` Pipeline:** Refer to [.agents/workflows/multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) for execution steps.
 
 ## Workflow Routing
 | Task Type | Workflow | Command |
 | :--- | :--- | :--- |
+| Select route by impact, callers & handoff | [task-routing.md](.agents/workflows/task-routing.md) | `/task-routing` |
 | Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
 | Live browser audit & rapid fix | [live-test-and-hotfix.md](.agents/workflows/live-test-and-hotfix.md) | `/live-test-and-hotfix` |
 | Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
