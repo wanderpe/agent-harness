@@ -7,7 +7,7 @@ This repository is governed by the unified **Agent Harness** standard in `AGENTS
 - **Tiered Memory**: Check [`.agents/memory/INDEX.md`](../.agents/memory/INDEX.md) and [`.agents/memory/conventions.md`](../.agents/memory/conventions.md) before proposing architecture or code changes.
 - **Role Contracts**: Use the role definitions in `.agents/agents/<role>/agent.md` when planning, implementing, reviewing, or validating.
 - **Skills**: Apply relevant skills from `.agents/skills/<skill>/SKILL.md` (`caveman`, `diagnosing-bugs`, `code-review`, `tdd`, `codebase-design`, `grilling`, `pr`).
-- **Workflows**: Follow `.agents/workflows/multiple-agent-workflow.md` (features) or `.agents/workflows/hotfix-workflow.md` (bugs).
+- **Workflows**: Select routes with `.agents/workflows/task-routing.md`; follow `.agents/workflows/multiple-agent-workflow.md` (features) or `.agents/workflows/hotfix-workflow.md` (bugs).
 
 ## Core Operating Rules
 1. Keep responses concise and high-signal (`caveman` protocol: drop filler, deliver exact file paths, diffs, and commands).

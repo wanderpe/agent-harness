@@ -22,12 +22,14 @@
 5. **Token Optimization (Caveman Protocol)**: All agents operate under the `caveman` skill to maximize engineering signal and minimize token waste (terse output, zero filler, immediate code/diff delivery).
 
 ## Complexity & Risk Routing
-- **`SMALL` Fast-Path:** 1–2 files, no schema/auth/payment/API changes -> skip `.agent-work/` & `manage-state.ts`; fix, test, run `npx create-agent-harness verify`.
-- **`MEDIUM` / `LARGE`:** Follow `.agents/workflows/multiple-agent-workflow.md`. Auth, payments, migrations, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
+- **Impact-Based Routing:** Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md) — classify by affected callers, behavior, reversibility, and handoff need (never file count alone).
+- **`SMALL` Fast-Path:** Localized fix with stable contract & understood callers -> reuse closest existing implementation, skip `.agent-work/` & `manage-state.ts`, add targeted coverage, run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` + `release-check --task <id>` for release-gated tasks).
+- **Risk-Triggered `LARGE` (Multi-Path):** Auth/permissions, payments, DB migrations, tenancy, public API contracts, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1) via [.agents/workflows/multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md).
 
 ## Workflow Routing
 | Task Type | Workflow | Command |
 | :--- | :--- | :--- |
+| Select route by impact, callers & handoff | [task-routing.md](.agents/workflows/task-routing.md) | `/task-routing` |
 | Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
 | Live API / Postman audit & fix | [api-test-and-hotfix.md](.agents/workflows/api-test-and-hotfix.md) | `/api-test-and-hotfix` |
 | Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |

@@ -12,7 +12,7 @@ Avoid multi-agent coordination overhead on trivial tasks — match pipeline weig
 
 | Tier | Scope | Active Pipeline |
 | :--- | :--- | :--- |
-| **`SMALL`** | 1–2 files, clear bug/tweak, no schema/API contract change | **Zero-Ceremony Fast-Path:** Skip `manage-state` & `.agent-work/` artifacts; read target file + sibling test, fix, run targeted tests + `verify` |
+| **`SMALL`** | Localized fix with stable contract, understood callers, and no expected handoff (see `.agents/workflows/task-routing.md`) | **Zero-Ceremony Fast-Path:** Skip `manage-state` & `.agent-work/` state ceremonies; reuse closest existing implementation, add targeted coverage, run `verify` (plus `verify --record-qa --task <id>` and `release-check --task <id>` for release-gated tasks) |
 | **`MEDIUM`** | Single-domain feature or moderate refactor | Context Builder → Architect → Implementer → Dual Review/QA |
 | **`LARGE`** | Cross-domain, DB migration, auth/tenancy, or payments (risk-triggered) | Full 6-agent pipeline with **Multi-Path Planning** (2 options + trade-offs in `ARCHITECTURE_PLAN.md`) and Gates 0, 1, and Final Verdict |
 

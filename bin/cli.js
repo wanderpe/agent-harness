@@ -1243,13 +1243,45 @@ function findBrokenMarkdownLinks(targetDir) {
       if (fs.existsSync(md)) filesToScan.push(md);
     }
   }
+  const workflowsDir = path.join(targetDir, '.agents', 'workflows');
+  if (fs.existsSync(workflowsDir)) {
+    for (const file of fs.readdirSync(workflowsDir)) {
+      if (!file.endsWith('.md')) continue;
+      const md = path.join(workflowsDir, file);
+      if (fs.statSync(md).isFile()) filesToScan.push(md);
+    }
+  }
 
   const broken = [];
   const linkRe = /\[[^\]]+\]\(([^)\s]+)\)/g;
   for (const filePath of filesToScan) {
     if (!fs.existsSync(filePath)) continue;
     const relSource = path.relative(targetDir, filePath).replace(/\\/g, '/');
-    const content = fs.readFileSync(filePath, 'utf8');
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const scannable = [];
+    let activeFence = null;
+    for (const line of raw.split(/\r?\n/)) {
+      const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        const rest = fenceMatch[2];
+        if (!activeFence) {
+          if (!(marker[0] === '`' && rest.includes('`'))) {
+            activeFence = marker;
+            continue;
+          }
+        } else if (
+          marker[0] === activeFence[0]
+          && marker.length >= activeFence.length
+          && rest.trim() === ''
+        ) {
+          activeFence = null;
+          continue;
+        }
+      }
+      if (!activeFence) scannable.push(line);
+    }
+    const content = scannable.join('\n');
     let match;
     while ((match = linkRe.exec(content)) !== null) {
       const rawTarget = match[1].trim();
@@ -1612,7 +1644,17 @@ function handleUpdate(args) {
 
   console.log(`\n${c.bold}${c.green}✔ ${dryRun ? 'Dry run complete' : 'Harness updated to v' + PKG_VERSION}!${c.reset}`);
   console.log(`  ${c.cyan}Refreshed:${c.reset} agents/, skills/, scripts/, templates/, workflows/, context-policy.md, master-agent.md`);
-  console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters\n`);
+  console.log(`  ${c.green}Preserved:${c.reset} AGENTS.md, .agents/memory/, .agents/rules/, .agents/examples/, .agent-work/, IDE adapters`);
+  const rootAgentsMd = path.join(targetDir, 'AGENTS.md');
+  const taskRoutingExists = fs.existsSync(path.join(targetAgentsDir, 'workflows', 'task-routing.md'));
+  if (fs.existsSync(rootAgentsMd) && !fs.readFileSync(rootAgentsMd, 'utf8').includes('task-routing.md')) {
+    if (dryRun && !taskRoutingExists) {
+      console.log(`  ${c.yellow}Optional opt-in:${c.reset} Run ${c.cyan}npx create-agent-harness update${c.reset} (without --dry-run) to install ${c.cyan}.agents/workflows/task-routing.md${c.reset}, then add its ${c.cyan}## Task Routing${c.reset} snippet to ${c.cyan}AGENTS.md${c.reset} (in-flight ${c.cyan}.agent-work/${c.reset} tasks stay on their current workflow).`);
+    } else if (taskRoutingExists) {
+      console.log(`  ${c.yellow}Optional opt-in:${c.reset} Add the ${c.cyan}## Task Routing${c.reset} snippet from ${c.cyan}.agents/workflows/task-routing.md${c.reset} to ${c.cyan}AGENTS.md${c.reset} (in-flight ${c.cyan}.agent-work/${c.reset} tasks stay on their current workflow).`);
+    }
+  }
+  console.log('');
 }
 
 function getFlagValue(args, name) {
