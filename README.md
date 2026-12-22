@@ -147,7 +147,7 @@ your-project/
     └── workflows/                      # multiple-agent-workflow.md, hotfix-workflow.md, live/api-test-and-hotfix.md
 ```
 
-Add `.agent-work/` to the project’s `.gitignore` if it is missing. Review Git status for previously tracked task files because an ignore rule applies to untracked files.
+Add `.agent-work/` to the project’s `.gitignore` if it is missing. If Git already tracks task files, run `git rm -r --cached .agent-work/`. This stages their removal from Git and leaves local copies on disk. Review `git status` and commit the staged removals with the ignore rule.
 
 ---
 

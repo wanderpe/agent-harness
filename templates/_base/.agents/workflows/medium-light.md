@@ -31,7 +31,7 @@ A lightweight handoff workflow for scoped work where reconstructing decisions or
    - Last verification and `.agent-work/<TASK_ID>/QA_EVIDENCE.json` status
    - Open risks and one concrete next action
 3. **Memory & ADR discipline:** Link to [INDEX.md](../memory/INDEX.md), [conventions.md](../memory/conventions.md), or an existing ADR instead of duplicating stable repo facts. Create an ADR only for durable architectural decisions that warrant one; maintain verified repo facts in `.agents/memory/`; keep transient symptoms and open work in `HANDOFF.md`.
-4. **Cross-developer / cross-workstation sharing:** Check that your repository excludes `.agent-work/` in `.gitignore` and add the rule if it is missing. Review Git status before committing because an ignore rule applies to untracked files. Share the work-in-progress branch and sanitized note through the team’s approved PR draft, issue comment, or shared handoff location. Never include secrets, credentials, PII, or raw private traces in shared records.
+4. **Cross-developer / cross-workstation sharing:** Check that your repository excludes `.agent-work/` in `.gitignore` and add the rule if it is missing. If Git already tracks task files, run `git rm -r --cached .agent-work/`. This stages their removal from Git and leaves local copies on disk. Review `git status` and commit the staged removals with the ignore rule. Share the work-in-progress branch and sanitized note through the team’s approved PR draft, issue comment, or shared handoff location. Never include secrets, credentials, PII, or raw private traces in shared records.
 
 ## 4. Resume & Completion (Successor Steps)
 

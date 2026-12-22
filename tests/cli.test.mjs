@@ -955,6 +955,7 @@ test('LIGHT MEDIUM handoff (Patch 3): medium-light.md and HANDOFF.md template co
     assert.match(wfMd, /No handoff on `SMALL`/i);
     assert.match(wfMd, /multiple-agent-workflow\.md/);
     assert.match(wfMd, /excludes `\.agent-work\/` in `\.gitignore` and add the rule if it is missing/);
+    assert.match(wfMd, /git rm -r --cached \.agent-work\/.*leaves local copies on disk/);
     assert.match(wfMd, /Never include secrets, credentials, PII, or raw private traces/i);
     assert.match(wfMd, /Memory & ADR discipline/i);
     assert.match(wfMd, /MISSING_VERIFY_CONFIG/);
