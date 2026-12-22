@@ -414,14 +414,17 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
       const workflowsDir = path.join(dir, '.agents', 'workflows');
       const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
       const expectedWorkflows = {
-        'base-only': ['hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'nextjs': ['hotfix-workflow.md', 'live-test-and-hotfix.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'laravel': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'node-typescript': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'python-fastapi': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'base-only': ['hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'nextjs': ['hotfix-workflow.md', 'live-test-and-hotfix.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'laravel': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'node-typescript': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'python-fastapi': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
       };
       const actualWorkflows = fs.readdirSync(workflowsDir).filter(f => f.endsWith('.md')).sort();
       assert.deepEqual(actualWorkflows, expectedWorkflows[stack], `${stack} workflows mismatch`);
+      assert.doesNotMatch(agentsMd, /medium-light\.md/, `${stack} LIGHT MEDIUM must be opt-in`);
+      const mediumSkill = fs.readFileSync(path.join(dir, '.agents', 'skills', 'medium-light', 'SKILL.md'), 'utf8');
+      assert.match(mediumSkill, /^disable-model-invocation:\s*true$/m);
       const routingSkill = fs.readFileSync(path.join(dir, '.agents', 'skills', 'task-routing', 'SKILL.md'), 'utf8');
       assert.match(routingSkill, /^disable-model-invocation:\s*true$/m, `${stack} task-routing wrapper must be manual-only`);
       assert.match(routingSkill, /\.agents\/workflows\/task-routing\.md/, `${stack} task-routing wrapper must point to workflow`);
@@ -764,7 +767,7 @@ test('workflow discovery: prunes deprecated workflows, honors manual-only flags,
 
     const cleanDoc = runCli(['doctor'], dir);
     assert.equal(cleanDoc.status, 0, cleanDoc.stderr);
-    assert.match(cleanDoc.stdout, /All 4 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
+    assert.match(cleanDoc.stdout, /All 5 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
   } finally {
     cleanupTempDir(dir);
   }
@@ -810,6 +813,8 @@ function setupPrePatch2Fixture() {
 
   // Remove task-routing.md & its wrapper to simulate upgrading from pre-Patch-2
   fs.unlinkSync(routingPath);
+  fs.unlinkSync(path.join(dir, '.agents', 'workflows', 'medium-light.md'));
+  fs.rmSync(path.join(dir, '.agents', 'skills', 'medium-light'), { recursive: true, force: true });
   fs.rmSync(path.join(dir, '.agents', 'skills', 'task-routing'), { recursive: true, force: true });
 
   return {
@@ -844,6 +849,11 @@ test('additive routing (Patch 2): task-routing.md covers all 6 routing signals, 
     assert.match(routingMd, /High-risk or cross-domain/i);
     assert.match(routingMd, /multiple-agent-workflow\.md/);
     assert.match(routingMd, /Scoped work with expected handoff/i);
+    assert.match(routingMd, /LIGHT MEDIUM.*when the user requests it or `AGENTS\.md` explicitly opts in/);
+    const mediumMd = fs.readFileSync(path.join(dir, '.agents', 'workflows', 'medium-light.md'), 'utf8');
+    assert.match(mediumMd, /\.agent-work\/<task-id>\/HANDOFF\.md/);
+    assert.match(mediumMd, /verify --record-qa --task fix\/my-task/);
+    assert.match(mediumMd, /release-check --task fix\/my-task/);
     assert.match(routingMd, /multiple callers, known interruption, or named successor/i);
     assert.match(routingMd, /Clear localized fix \(`SMALL`\)/i);
     assert.match(routingMd, /never by file count/i);
@@ -886,6 +896,8 @@ test('additive routing (Patch 2): update handles dry-run opt-in tip, installs ro
     const plainUpd1Out = upd1.stdout.replace(/\x1b\[[0-9;]*m/g, '');
     assert.match(plainUpd1Out, /Optional opt-in: Add the ## Task Routing snippet from \.agents\/workflows\/task-routing\.md/);
     assert.ok(fs.existsSync(fx.routingPath), 'update must install task-routing.md');
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'medium-light.md')));
+    assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'skills', 'medium-light', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'skills', 'task-routing', 'SKILL.md')), 'update must sync task-routing skill wrapper');
     assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'multiple-agent-workflow.md')));
     assert.ok(fs.existsSync(path.join(fx.dir, '.agents', 'workflows', 'hotfix-workflow.md')));
@@ -920,7 +932,7 @@ test('additive routing (Patch 2): doctor validates links after opt-in and catche
     const docRes = runCli(['doctor'], fx.dir);
     assert.equal(docRes.status, 0, docRes.stdout + docRes.stderr);
     assert.match(docRes.stdout, /All relative markdown links in AGENTS\.md, INDEX\.md, examples, and roles resolve/);
-    assert.match(docRes.stdout, /All 4 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
+    assert.match(docRes.stdout, /All 5 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
 
     // 4-space-indented backticks are an indented code block, not a fence opener
     fs.appendFileSync(

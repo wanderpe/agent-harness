@@ -244,6 +244,10 @@ Optional `package.json` script aliases for JS/TS projects:
 - **Existing installs:** Run `npx create-agent-harness update` to install `.agents/workflows/task-routing.md` without modifying `AGENTS.md` or in-flight `.agent-work/` tasks, then review and paste the opt-in `## Task Routing` snippet from `.agents/workflows/task-routing.md` into your `AGENTS.md`.
 - **Rollback:** Revert that opt-in block from `AGENTS.md` and invoke existing workflows directly. In-flight `.agent-work/` notes and evidence remain untouched.
 
+### LIGHT MEDIUM for Handoffs
+
+Request LIGHT MEDIUM for a single scoped handoff, or add its opt-in instruction from `.agents/workflows/task-routing.md` to `AGENTS.md`. The workflow is installed at `.agents/workflows/medium-light.md` and creates one `HANDOFF.md` at the transfer point. It uses the shared release check and asks the successor to confirm the note against the current patch and tests. Remove the opt-in instruction to return to the repository's usual routing.
+
 ### Example `.agents/config.json`
 
 ```json
