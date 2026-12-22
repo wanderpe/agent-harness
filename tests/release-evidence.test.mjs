@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CLI_PATH = path.join(REPO_ROOT, 'bin', 'cli.js');
+const isWindows = process.platform === 'win32';
 const releaseEvidence = require('../bin/lib/release-evidence.js');
 
 function makeTempDir(prefix) {
@@ -28,7 +29,7 @@ function cleanupTempDir(dir) {
       // ignore
     }
   }
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
 }
 
 function git(args, cwd) {
@@ -256,19 +257,22 @@ test('missing evidence, malformed JSON, unsupported schema, task mismatch, unsaf
     assert.equal(mismatch.ready, false);
     assert.equal(mismatch.code, 'TASK_MISMATCH');
 
-    // Symlinked .agent-work/ must be rejected
+    // Linked .agent-work/ must be rejected, including Windows junctions.
     const symlinkTarget = makeTempDir('outside');
     const agentWorkPath = path.join(dir, '.agent-work');
     const backupPath = path.join(dir, '.agent-work-backup');
-    fs.renameSync(agentWorkPath, backupPath);
-    fs.symlinkSync(symlinkTarget, agentWorkPath, 'dir');
     try {
-      const symCheck = parseJsonStdout(runCli(['release-check', '--task', 'fix/base', '--json'], dir));
-      assert.equal(symCheck.ready, false);
-      assert.equal(symCheck.code, 'INVALID_TASK_ID');
+      fs.renameSync(agentWorkPath, backupPath);
+      try {
+        fs.symlinkSync(symlinkTarget, agentWorkPath, isWindows ? 'junction' : 'dir');
+        const symCheck = parseJsonStdout(runCli(['release-check', '--task', 'fix/base', '--json'], dir));
+        assert.equal(symCheck.ready, false);
+        assert.equal(symCheck.code, 'INVALID_TASK_ID');
+      } finally {
+        fs.rmSync(agentWorkPath, { force: true });
+        fs.renameSync(backupPath, agentWorkPath);
+      }
     } finally {
-      fs.unlinkSync(agentWorkPath);
-      fs.renameSync(backupPath, agentWorkPath);
       cleanupTempDir(symlinkTarget);
     }
   } finally {
@@ -486,8 +490,9 @@ test('failure and negative control cases block release-check with specific codes
     assert.equal(releaseEvidence.normalizeProcessExitCode(0), 1);
     assert.equal(releaseEvidence.normalizeProcessExitCode(2), 2);
 
-    // 5. Live --timeout expiration records CHECK_TIMEOUT and blocks release-check
-    writeConfig(dir, { verify: ['node -e "setTimeout(() => {}, 5000)"'] });
+    // Use a shell built-in so a timed-out shell cannot leave a child holding the fixture open.
+    const slowCheck = isWindows ? 'for /L %i in (1,1,2147483647) do @rem' : 'while :; do :; done';
+    writeConfig(dir, { verify: [slowCheck] });
     const timeoutRes = runCli(['verify', '--record-qa', '--task', 'fix/timeout', '--timeout', '150', '--json'], dir);
     assert.equal(timeoutRes.status, 1);
     const timeoutJson = parseJsonStdout(timeoutRes);
@@ -635,11 +640,17 @@ test('packed npm tarball includes bin/lib/release-evidence.js and runs init -> v
   const fixtureDir = makeTempDir('tar-fixture');
 
   try {
-    const packRes = spawnSync('npm', ['pack', '--pack-destination', packDir], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    });
-    assert.equal(packRes.status, 0, packRes.stderr || packRes.stdout);
+    // Windows launches npm through its command shim. Pass the destination
+    // via an environment variable so cmd handles spaces in the temp path.
+    const packOptions = { cwd: REPO_ROOT, encoding: 'utf8' };
+    const packRes = isWindows
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', 'npm pack --pack-destination "%HARNESS_TEST_PACK_DIR%"'], {
+          ...packOptions,
+          env: { ...process.env, HARNESS_TEST_PACK_DIR: packDir },
+          windowsVerbatimArguments: true,
+        })
+      : spawnSync('npm', ['pack', '--pack-destination', packDir], packOptions);
+    assert.equal(packRes.status, 0, packRes.error?.message || packRes.stderr || packRes.stdout);
     const tgzName = packRes.stdout.trim().split(/\r?\n/).filter(Boolean).pop();
     assert.ok(tgzName && tgzName.endsWith('.tgz'), `Unexpected npm pack output: ${packRes.stdout}`);
     const tgzPath = path.join(packDir, tgzName);
