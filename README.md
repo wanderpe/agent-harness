@@ -147,7 +147,7 @@ your-project/
     └── workflows/                      # multiple-agent-workflow.md, hotfix-workflow.md, live/api-test-and-hotfix.md
 ```
 
-*(Note: Add `.agent-work/` to your `.gitignore` so task scratch state and logs are not committed to pull requests.)*
+Add `.agent-work/` to the project’s `.gitignore` if it is missing. Review Git status for previously tracked task files because an ignore rule applies to untracked files.
 
 ---
 
@@ -242,7 +242,7 @@ Optional `package.json` script aliases for JS/TS projects:
 
 - **Fresh installs** automatically wire `AGENTS.md` to `.agents/workflows/task-routing.md` (impact-based route selection by affected callers, behavior, reversibility, and handoff need rather than file count alone).
 - **Existing installs:** Run `npx create-agent-harness update` to install `.agents/workflows/task-routing.md` without modifying `AGENTS.md` or in-flight `.agent-work/` tasks, then review and paste the opt-in `## Task Routing` snippet from `.agents/workflows/task-routing.md` into your `AGENTS.md`.
-- **Opt-in `LIGHT MEDIUM` handoff:** Use `.agents/workflows/medium-light.md` and `.agents/templates/HANDOFF.md` for scoped work with expected transfers (single `.agent-work/<task-id>/HANDOFF.md`, verified via `verify --record-qa` + `release-check`). No-handoff `SMALL` tasks create no handoff artifact.
+- **Opt-in `LIGHT MEDIUM` handoff:** Request LIGHT MEDIUM for one task, invoke `/medium-light`, or explicitly enable it for scoped handoffs in `AGENTS.md`. The workflow uses `.agents/templates/HANDOFF.md` (single `.agent-work/<task-id>/HANDOFF.md`, verified via `verify --record-qa` + `release-check`). No-handoff `SMALL` tasks create no handoff artifact.
 - **Rollback:** Revert that opt-in block from `AGENTS.md` and invoke existing workflows directly. In-flight `.agent-work/` notes and evidence remain untouched.
 
 ### Example `.agents/config.json`

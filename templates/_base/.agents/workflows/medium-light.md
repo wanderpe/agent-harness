@@ -10,7 +10,7 @@ A lightweight handoff workflow for scoped work where reconstructing decisions or
 
 ## 1. When to Use (Opt-In) & Boundaries
 
-- **Use `LIGHT MEDIUM` when:** A scoped feature or fix spans multiple callers, has a known interruption, or has a named successor.
+- **Opt in:** Explicitly request LIGHT MEDIUM for the task, invoke `/medium-light`, or explicitly enable it in project-owned `AGENTS.md`. Use it for scoped work with multiple callers to hand off, a known interruption, or a named successor.
 - **No handoff on `SMALL`:** A clear localized fix with no expected handoff stays on `SMALL` and creates **no** handoff artifact.
 - **Escalate to `LARGE`:** Changes to auth/permissions policy, payments, DB migrations, tenancy, public API contracts, or ambiguous cross-domain blast radius escalate to [multiple-agent-workflow.md](./multiple-agent-workflow.md) (`LARGE` multi-path planning). Keep the existing patch intact and record the escalation reason once.
 
@@ -31,11 +31,11 @@ A lightweight handoff workflow for scoped work where reconstructing decisions or
    - Last verification and `.agent-work/<TASK_ID>/QA_EVIDENCE.json` status
    - Open risks and one concrete next action
 3. **Memory & ADR discipline:** Link to [INDEX.md](../memory/INDEX.md), [conventions.md](../memory/conventions.md), or an existing ADR instead of duplicating stable repo facts. Create an ADR only for durable architectural decisions that warrant one; maintain verified repo facts in `.agents/memory/`; keep transient symptoms and open work in `HANDOFF.md`.
-4. **Cross-developer / cross-workstation sharing:** Because `.agent-work/` is gitignored, make the patch and note accessible together — push the work-in-progress branch and share the sanitized handoff note in the team's approved PR draft, issue comment, or shared handoff location. Never include secrets, credentials, PII, or raw private traces in shared records.
+4. **Cross-developer / cross-workstation sharing:** Check that your repository excludes `.agent-work/` in `.gitignore` and add the rule if it is missing. Review Git status before committing because an ignore rule applies to untracked files. Share the work-in-progress branch and sanitized note through the team’s approved PR draft, issue comment, or shared handoff location. Never include secrets, credentials, PII, or raw private traces in shared records.
 
 ## 4. Resume & Completion (Successor Steps)
 
-1. Read the original issue/prompt, `.agent-work/<TASK_ID>/HANDOFF.md`, and linked repo memory. On a fresh workstation where `.agent-work/<TASK_ID>/HANDOFF.md` is absent (because `.agent-work/` is gitignored), retrieve the sanitized handoff note from the agreed PR draft, issue comment, or shared handoff location and restore it to `.agent-work/<TASK_ID>/HANDOFF.md` (or read it directly from that shared location) before running local resume steps.
+1. Read the original issue/prompt, `.agent-work/<TASK_ID>/HANDOFF.md`, and linked repo memory. If the note is absent on a fresh workstation, retrieve the sanitized handoff note from the agreed PR draft, issue comment, or shared handoff location and restore it to `.agent-work/<TASK_ID>/HANDOFF.md` (or read it directly from that shared location) before running local resume steps.
 2. Inspect the actual branch, `git status`, and `git diff` to verify claimed edits and remaining callers against the code.
 3. Run `npx create-agent-harness release-check --task <TASK_ID>` to distinguish current candidate QA from earlier or stale evidence.
 4. Complete remaining callers/work and add targeted regression coverage (any code edit invalidates prior QA).

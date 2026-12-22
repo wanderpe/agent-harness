@@ -15,7 +15,7 @@ disable-model-invocation: true
 | **Explicit workflow request** | Follow the invoked workflow and its existing gates. If a required prerequisite (Playwright, Newman/Postman, Bun, PHP, etc.) is missing, report the gap and state exactly what could and could not be verified. |
 | **Urgent incident or live validation required** | Use [hotfix-workflow.md](./hotfix-workflow.md) for production bugs, crashes, or security fixes; `live-test-and-hotfix.md` (when installed on frontend stacks) for live browser validation; or `api-test-and-hotfix.md` (when installed on backend stacks) for live API validation. Honor environment and approval boundaries. |
 | **High-risk or cross-domain change** (auth or permissions policy, payments, DB migrations, tenancy, public API contracts, or ambiguous blast radius) | Use [multiple-agent-workflow.md](./multiple-agent-workflow.md) (`LARGE` multi-path planning: 2 candidate architecture options + trade-offs before Gate 1, code review, QA, and human gates). Treat ambiguous blast radius as a reason to inspect callers and escalate. |
-| **Scoped work with expected handoff** (multiple callers, known interruption, or named successor) | Follow opt-in [medium-light.md](./medium-light.md) using one handoff note at `.agent-work/<task-id>/HANDOFF.md` (seeded from [HANDOFF.md](../templates/HANDOFF.md)), add targeted regression coverage, and verify with the shared release gate (`npx create-agent-harness verify --record-qa --task <id>` + `npx create-agent-harness release-check --task <id>`), or use [multiple-agent-workflow.md](./multiple-agent-workflow.md) (`MEDIUM`) when architecture review is needed. |
+| **Scoped work with expected handoff** (multiple callers, known interruption, or named successor) | Use [medium-light.md](./medium-light.md) when the user explicitly requests it for the task or project-owned `AGENTS.md` explicitly enables it for scoped handoffs. Use one handoff note at `.agent-work/<task-id>/HANDOFF.md` (seeded from [HANDOFF.md](../templates/HANDOFF.md)), add targeted regression coverage, and verify with the shared release gate (`npx create-agent-harness verify --record-qa --task <id>` + `npx create-agent-harness release-check --task <id>`). Otherwise follow the repository’s existing workflow for scoped work. Use [multiple-agent-workflow.md](./multiple-agent-workflow.md) (`MEDIUM`) when architecture review is needed. |
 | **Clear localized fix (`SMALL`)** | Stable contract, understood callers, easily reversible, and no expected handoff. Reuse the closest existing implementation (`.agents/examples/README.md` and relevant repo memory), edit the narrowest surface, add targeted coverage, and run `npx create-agent-harness verify` (or `verify --record-qa --task <id>` + `release-check --task <id>` for release-gated tasks). Skip full multi-agent state ceremonies and create **no** handoff artifact. |
 | **New risk discovered after edits (Escalation)** | Escalate immediately with the existing patch and findings intact. Record the escalation reason once, carry forward applicable evidence, and re-run verification (`verify --record-qa --task <id>` + `release-check --task <id>`) after further edits. |
 
@@ -27,12 +27,12 @@ disable-model-invocation: true
 
 ## Existing-Install Opt-In & Rollback
 
-Running `npx create-agent-harness update` installs this file without modifying `AGENTS.md` or `.agent-work/`. To opt in on an existing repository, review and add this snippet to `AGENTS.md`:
+Running `npx create-agent-harness update` installs this file without modifying `AGENTS.md` or `.agent-work/`. To opt into task routing on an existing repository, review and add this snippet to `AGENTS.md`. Include the LIGHT MEDIUM line when you want to enable it for scoped handoffs. The workflow listing in a fresh install is a reference. For a single task, request LIGHT MEDIUM or invoke `/medium-light`.
 
 ```markdown
 ## Task Routing
 - Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md) to select the smallest safe route by impact, affected callers, reversibility, and handoff need (never file count alone).
-- For scoped work with an expected handoff, use opt-in [.agents/workflows/medium-light.md](.agents/workflows/medium-light.md) (`.agent-work/<task>/HANDOFF.md`).
+- Enable LIGHT MEDIUM for scoped work with an expected handoff. Follow [.agents/workflows/medium-light.md](.agents/workflows/medium-light.md) (`.agent-work/<task>/HANDOFF.md`).
 - High-risk/cross-domain changes escalate to [.agents/workflows/multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) (`LARGE` multi-path planning: 2 architecture options + trade-offs before Gate 1).
 - In-flight tasks under `.agent-work/` stay on the workflow that created their state unless explicitly migrated.
 ```
