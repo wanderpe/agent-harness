@@ -382,6 +382,8 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
       assert.ok(lineCount <= 65, `${stack} AGENTS.md too long: ${lineCount} lines`);
       assert.match(agentsMd, /## Workflow Routing/, `${stack} AGENTS.md missing ## Workflow Routing`);
       assert.match(agentsMd, /\.agents\/workflows\/task-routing\.md/, `${stack} AGENTS.md missing task-routing.md pointer`);
+      assert.match(agentsMd, /\.agents\/workflows\/medium-light\.md/, `${stack} AGENTS.md missing medium-light.md pointer`);
+      assert.match(agentsMd, /\.agent-work\/<task>\/HANDOFF\.md/, `${stack} AGENTS.md missing HANDOFF.md path reference`);
       assert.ok(!/1[–-]2 files/.test(agentsMd), `${stack} AGENTS.md must not route SMALL by file count alone`);
       if (stack === 'nextjs') {
         assert.match(agentsMd, /live-test-and-hotfix\.md/);
@@ -414,17 +416,22 @@ test('ICM Walk Test: all 5 stacks have thin AGENTS.md (<= 65 lines), @AGENTS.md 
       const workflowsDir = path.join(dir, '.agents', 'workflows');
       const cfg = JSON.parse(fs.readFileSync(path.join(dir, '.agents', 'config.json'), 'utf8'));
       const expectedWorkflows = {
-        'base-only': ['hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'nextjs': ['hotfix-workflow.md', 'live-test-and-hotfix.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'laravel': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'node-typescript': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
-        'python-fastapi': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'base-only': ['hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'nextjs': ['hotfix-workflow.md', 'live-test-and-hotfix.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'laravel': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'node-typescript': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
+        'python-fastapi': ['api-test-and-hotfix.md', 'hotfix-workflow.md', 'medium-light.md', 'multiple-agent-workflow.md', 'task-routing.md'],
       };
       const actualWorkflows = fs.readdirSync(workflowsDir).filter(f => f.endsWith('.md')).sort();
       assert.deepEqual(actualWorkflows, expectedWorkflows[stack], `${stack} workflows mismatch`);
       const routingSkill = fs.readFileSync(path.join(dir, '.agents', 'skills', 'task-routing', 'SKILL.md'), 'utf8');
       assert.match(routingSkill, /^disable-model-invocation:\s*true$/m, `${stack} task-routing wrapper must be manual-only`);
       assert.match(routingSkill, /\.agents\/workflows\/task-routing\.md/, `${stack} task-routing wrapper must point to workflow`);
+      const mediumLightSkill = fs.readFileSync(path.join(dir, '.agents', 'skills', 'medium-light', 'SKILL.md'), 'utf8');
+      assert.match(mediumLightSkill, /^disable-model-invocation:\s*true$/m, `${stack} medium-light wrapper must be manual-only`);
+      assert.match(mediumLightSkill, /\.agents\/workflows\/medium-light\.md/, `${stack} medium-light wrapper must point to workflow`);
+      const handoffTpl = fs.readFileSync(path.join(dir, '.agents', 'templates', 'HANDOFF.md'), 'utf8');
+      assert.ok(handoffTpl.includes('{{TASK_ID}}'), `${stack} HANDOFF.md template must retain runtime {{TASK_ID}}`);
       for (const wf of actualWorkflows) {
         const wfMd = fs.readFileSync(path.join(workflowsDir, wf), 'utf8');
         assert.ok(wfMd.startsWith('---\n') || wfMd.startsWith('---\r\n'), `${stack}/${wf} must start with YAML frontmatter`);
@@ -764,7 +771,7 @@ test('workflow discovery: prunes deprecated workflows, honors manual-only flags,
 
     const cleanDoc = runCli(['doctor'], dir);
     assert.equal(cleanDoc.status, 0, cleanDoc.stderr);
-    assert.match(cleanDoc.stdout, /All 4 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
+    assert.match(cleanDoc.stdout, /All 5 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
   } finally {
     cleanupTempDir(dir);
   }
@@ -920,7 +927,7 @@ test('additive routing (Patch 2): doctor validates links after opt-in and catche
     const docRes = runCli(['doctor'], fx.dir);
     assert.equal(docRes.status, 0, docRes.stdout + docRes.stderr);
     assert.match(docRes.stdout, /All relative markdown links in AGENTS\.md, INDEX\.md, examples, and roles resolve/);
-    assert.match(docRes.stdout, /All 4 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
+    assert.match(docRes.stdout, /All 5 workflow\(s\) have valid frontmatter and discoverable skill wrappers/);
 
     // 4-space-indented backticks are an indented code block, not a fence opener
     fs.appendFileSync(
@@ -933,5 +940,86 @@ test('additive routing (Patch 2): doctor validates links after opt-in and catche
     assert.match(warnDoc.stdout, /Broken link in \.agents\/workflows\/task-routing\.md -> \.\/missing-after-indented-backticks\.md/);
   } finally {
     cleanupTempDir(fx.dir);
+  }
+});
+
+test('LIGHT MEDIUM handoff (Patch 3): medium-light.md and HANDOFF.md template cover transfer, redaction, memory/ADR separation, resume, and SMALL non-creation', () => {
+  const dir = makeTempDir('patch3-contract');
+  try {
+    const initRes = runCli(['--stack', 'nextjs', '--mode', 'existing'], dir);
+    assert.equal(initRes.status, 0, initRes.stderr);
+
+    const wfMd = fs.readFileSync(path.join(dir, '.agents', 'workflows', 'medium-light.md'), 'utf8');
+    assert.match(wfMd, /disable-model-invocation:\s*true/i);
+    assert.match(wfMd, /only one human-readable task record/i);
+    assert.match(wfMd, /No handoff on `SMALL`/i);
+    assert.match(wfMd, /multiple-agent-workflow\.md/);
+    assert.match(wfMd, /gitignored/i);
+    assert.match(wfMd, /Never include secrets, credentials, PII, or raw private traces/i);
+    assert.match(wfMd, /Memory & ADR discipline/i);
+    assert.match(wfMd, /MISSING_VERIFY_CONFIG/);
+    assert.match(wfMd, /\.agents\/config\.json.*verify/i);
+    assert.match(wfMd, /retrieve the sanitized handoff note.*restore it to `\.agent-work\/<TASK_ID>\/HANDOFF\.md`/i);
+    assert.match(wfMd, /release-check --task <TASK_ID>/);
+    assert.match(wfMd, /The verifier \(`release-check`\) is the source of the release result/i);
+
+    const tplMd = fs.readFileSync(path.join(dir, '.agents', 'templates', 'HANDOFF.md'), 'utf8');
+    assert.ok(tplMd.includes('{{TASK_ID}}'));
+    assert.match(tplMd, /file `status`: `PASS \| FAIL \| IN_PROGRESS \| absent`/);
+    assert.match(tplMd, /exact `code`.*READY \| MISSING_EVIDENCE \| STALE_CHECKOUT/);
+    for (const heading of [
+      '## Intended Behavior',
+      '## Touched Paths',
+      '## Remaining Callers & Work',
+      '## Material Decisions & Rejected Approaches',
+      '## Last Verification',
+      '## Open Risks',
+      '## Next Concrete Action',
+    ]) {
+      assert.ok(tplMd.includes(heading), `HANDOFF.md template missing ${heading}`);
+    }
+
+    const routingMd = fs.readFileSync(path.join(dir, '.agents', 'workflows', 'task-routing.md'), 'utf8');
+    assert.match(routingMd, /\[medium-light\.md\]\(\.\/medium-light\.md\)/);
+    assert.match(routingMd, /\[HANDOFF\.md\]\(\.\.\/templates\/HANDOFF\.md\)/);
+    assert.match(routingMd, /create \*\*no\*\* handoff artifact/i);
+  } finally {
+    cleanupTempDir(dir);
+  }
+});
+
+test('LIGHT MEDIUM handoff (Patch 3): update installs medium-light.md and HANDOFF.md template without disturbing active HANDOFF.md or AGENTS.md', () => {
+  const dir = makeTempDir('patch3-update');
+  try {
+    const initRes = runCli(['--stack', 'node-typescript', '--mode', 'existing'], dir);
+    assert.equal(initRes.status, 0, initRes.stderr);
+
+    const agentsPath = path.join(dir, 'AGENTS.md');
+    const customAgents = '# Custom AGENTS\nPATCH3_AGENTS_SENTINEL\n';
+    fs.writeFileSync(agentsPath, customAgents, 'utf8');
+
+    const activeHandoffPath = path.join(dir, '.agent-work', 'fix', 'handoff-task', 'HANDOFF.md');
+    const activeHandoffContent = '# Task Handoff — fix/handoff-task\nACTIVE_HANDOFF_SENTINEL\n';
+    fs.mkdirSync(path.dirname(activeHandoffPath), { recursive: true });
+    fs.writeFileSync(activeHandoffPath, activeHandoffContent, 'utf8');
+
+    // Simulate pre-Patch-3 install missing medium-light.md, its wrapper, and HANDOFF.md template
+    const wfPath = path.join(dir, '.agents', 'workflows', 'medium-light.md');
+    const skillPath = path.join(dir, '.agents', 'skills', 'medium-light', 'SKILL.md');
+    const tplPath = path.join(dir, '.agents', 'templates', 'HANDOFF.md');
+    fs.unlinkSync(wfPath);
+    fs.rmSync(path.dirname(skillPath), { recursive: true, force: true });
+    fs.unlinkSync(tplPath);
+
+    const updRes = runCli(['update'], dir);
+    assert.equal(updRes.status, 0, updRes.stderr);
+
+    assert.ok(fs.existsSync(wfPath), 'update must install medium-light.md');
+    assert.ok(fs.existsSync(skillPath), 'update must install medium-light wrapper skill');
+    assert.ok(fs.existsSync(tplPath), 'update must install templates/HANDOFF.md');
+    assert.equal(fs.readFileSync(agentsPath, 'utf8'), customAgents);
+    assert.equal(fs.readFileSync(activeHandoffPath, 'utf8'), activeHandoffContent);
+  } finally {
+    cleanupTempDir(dir);
   }
 });

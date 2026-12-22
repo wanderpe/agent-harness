@@ -24,7 +24,7 @@
 
 ## Multi-Agent Workflow & Complexity Fast-Path
 - **Impact-Based Routing:** Follow [.agents/workflows/task-routing.md](.agents/workflows/task-routing.md) — classify by affected callers, behavior, reversibility, and handoff need (never file count alone).
-- **`SMALL` Fast-Path:** Localized fix with a stable contract, understood callers, and no expected handoff -> reuse the closest existing implementation, skip `.agent-work/` state ceremonies, add targeted coverage, and run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` and `release-check --task <id>` for release-gated tasks).
+- **`SMALL` Fast-Path:** Localized fix with a stable contract, understood callers, and no expected handoff -> reuse the closest existing implementation, skip `.agent-work/` state ceremonies (no `HANDOFF.md`), add targeted coverage, and run `npx create-agent-harness verify` (plus `verify --record-qa --task <id>` and `release-check --task <id>` for release-gated tasks).
 - **Risk-Triggered `LARGE` (Multi-Path):** Auth/permissions, payments, DB migrations, tenancy, public API contracts, or cross-domain changes force `LARGE` (2 architecture options + trade-offs before Gate 1).
 - **`MEDIUM` / `LARGE` Pipeline:** Refer to [.agents/workflows/multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) for execution steps.
 
@@ -32,6 +32,7 @@
 | Task Type | Workflow | Command |
 | :--- | :--- | :--- |
 | Select route by impact, callers & handoff | [task-routing.md](.agents/workflows/task-routing.md) | `/task-routing` |
+| Scoped work with expected handoff (opt-in — `.agent-work/<task>/HANDOFF.md`) | [medium-light.md](.agents/workflows/medium-light.md) | `/medium-light` |
 | Medium / Large feature or refactor | [multiple-agent-workflow.md](.agents/workflows/multiple-agent-workflow.md) | `/multiple-agent-workflow` |
 | Live browser audit & rapid fix | [live-test-and-hotfix.md](.agents/workflows/live-test-and-hotfix.md) | `/live-test-and-hotfix` |
 | Production bug / crash / security fix | [hotfix-workflow.md](.agents/workflows/hotfix-workflow.md) | `/hotfix-workflow` |
