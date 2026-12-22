@@ -954,7 +954,8 @@ test('LIGHT MEDIUM handoff (Patch 3): medium-light.md and HANDOFF.md template co
     assert.match(wfMd, /only one human-readable task record/i);
     assert.match(wfMd, /No handoff on `SMALL`/i);
     assert.match(wfMd, /multiple-agent-workflow\.md/);
-    assert.match(wfMd, /gitignored/i);
+    assert.match(wfMd, /excludes `\.agent-work\/` in `\.gitignore` and add the rule if it is missing/);
+    assert.match(wfMd, /git rm -r --cached \.agent-work\/.*leaves local copies on disk/);
     assert.match(wfMd, /Never include secrets, credentials, PII, or raw private traces/i);
     assert.match(wfMd, /Memory & ADR discipline/i);
     assert.match(wfMd, /MISSING_VERIFY_CONFIG/);
@@ -981,6 +982,7 @@ test('LIGHT MEDIUM handoff (Patch 3): medium-light.md and HANDOFF.md template co
 
     const routingMd = fs.readFileSync(path.join(dir, '.agents', 'workflows', 'task-routing.md'), 'utf8');
     assert.match(routingMd, /\[medium-light\.md\]\(\.\/medium-light\.md\)/);
+    assert.match(routingMd, /when the user explicitly requests it for the task or project-owned `AGENTS\.md` explicitly enables it/);
     assert.match(routingMd, /\[HANDOFF\.md\]\(\.\.\/templates\/HANDOFF\.md\)/);
     assert.match(routingMd, /create \*\*no\*\* handoff artifact/i);
   } finally {
